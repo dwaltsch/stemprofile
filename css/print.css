@@ -111,9 +111,7 @@ body.modal-open {
 .preview-pane-title {
   font-weight: 700;
   color: var(--text-primary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-size: 0.75rem;
+  font-size: 0.85rem;
 }
 
 .preview-sheet-meta {
@@ -169,9 +167,9 @@ body.modal-open {
 }
 
 .print-tip-box {
-  background: var(--accent-subtle);
-  border: 1px solid rgba(37, 99, 235, 0.2);
-  border-radius: 8px;
+  background: var(--bg-pill);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
   padding: 0.75rem;
   display: flex;
   gap: 0.6rem;
@@ -184,7 +182,7 @@ body.modal-open {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  color: var(--accent-primary, #2563eb);
+  color: var(--text-secondary);
   flex-shrink: 0;
   margin-top: 1px;
 }

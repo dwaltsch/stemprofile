@@ -142,7 +142,7 @@ export function initActions(store) {
     btnShareLink.addEventListener('click', async () => {
       try {
         await copyShareableLink(store.getState());
-        flashButton(btnShareLink, `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Link Copied!`, 1800);
+        flashButton(btnShareLink, `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> <span class="btn-text">Link copied</span>`, 1800);
         showToast('Share link copied to clipboard', 'success');
       } catch (err) {
         showToast('Failed to generate share link: ' + err.message, 'error');
@@ -165,7 +165,6 @@ export function initActions(store) {
     btnCopy.addEventListener('click', () => {
       copySVG(store.getState(), err => {
         if (!err) {
-          flashButton(btnCopy, `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Copied!`, 1400);
           showToast('SVG markup copied to clipboard', 'success');
         } else {
           showToast('Failed to copy SVG: ' + err.message, 'error');
@@ -189,6 +188,25 @@ export function initActions(store) {
       exportPNG(store.getState(), err => {
         if (err) showToast('PNG export failed: ' + err.message, 'error');
       });
+    });
+  }
+
+  // Export menu (a <details> popover): close it after a choice, on an outside click or on Escape
+  const exportMenu = document.getElementById('export-menu');
+  if (exportMenu) {
+    const closeExportMenu = () => { exportMenu.open = false; };
+    exportMenu.querySelectorAll('.export-menu-item').forEach(item => {
+      item.addEventListener('click', closeExportMenu);
+    });
+    window.addEventListener('click', e => {
+      if (exportMenu.open && !exportMenu.contains(e.target)) closeExportMenu();
+    });
+    exportMenu.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && exportMenu.open) {
+        closeExportMenu();
+        const summary = exportMenu.querySelector('summary');
+        if (summary) summary.focus();
+      }
     });
   }
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- Content Security Policy: only same-origin scripts, no plugins / forms / base rewriting.
        Inline styles stay allowed (templates use style attributes); blob:/data: images are needed for PNG export. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-3hSkJN5V0TxHtXB2oScKApOSrXNYB+m8cBCFDoQUpeA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-TkxqWsyMSEXb86HuokahLPNNdCkhbkmi8MXTfRTxfWg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>StemProfile — Elevation Stickers for Your Stem or Top Tube</title>
   <meta name="description" content="Turn any GPX, TCX or FIT file into a printable, race-ready elevation sticker for your bike. Free, no sign-up, and your route never leaves your browser.">
@@ -24,15 +24,15 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#2563eb">
   <!-- Order matters: later files override earlier ones, exactly as the former single styles.css -->
-  <link rel="stylesheet" href="css/base.css?v=a44f1f00d9">
-  <link rel="stylesheet" href="css/header.css?v=a84f1d54d0">
-  <link rel="stylesheet" href="css/layout.css?v=6ed9976a74">
-  <link rel="stylesheet" href="css/stage.css?v=51aa0e5890">
-  <link rel="stylesheet" href="css/panels.css?v=61e226e0ca">
-  <link rel="stylesheet" href="css/print.css?v=e148540ef1">
-  <link rel="stylesheet" href="css/toast.css?v=fa321537b9">
-  <link rel="stylesheet" href="css/responsive.css?v=59e9e8f35d">
-  <link rel="stylesheet" href="css/fueling.css?v=957fb4fad6">
+  <link rel="stylesheet" href="css/base.css?v=4af0661f98">
+  <link rel="stylesheet" href="css/header.css?v=c82a7ef805">
+  <link rel="stylesheet" href="css/layout.css?v=5a0e16f7ef">
+  <link rel="stylesheet" href="css/stage.css?v=485cb86a33">
+  <link rel="stylesheet" href="css/panels.css?v=dbf406353e">
+  <link rel="stylesheet" href="css/print.css?v=adf4ac20d6">
+  <link rel="stylesheet" href="css/toast.css?v=082e313760">
+  <link rel="stylesheet" href="css/responsive.css?v=ef5ff4fa20">
+  <link rel="stylesheet" href="css/fueling.css?v=7729c48fa6">
   <style id="print-page-rule"></style>
 </head>
 <body>
@@ -91,7 +91,7 @@
           <polyline points="17 8 12 3 7 8"></polyline>
           <line x1="12" y1="3" x2="12" y2="15"></line>
         </svg>
-        <span class="btn-text">Load Route</span>
+        <span class="btn-text">Load route</span>
       </button>
 
       <button type="button" class="btn btn-icon" id="btn-theme-toggle" title="Toggle Light/Dark Theme" aria-label="Toggle dark mode">
@@ -138,32 +138,18 @@
         <span class="btn-text">Share</span>
       </button>
 
-      <button class="btn" id="btn-copy-svg" disabled title="Copy SVG markup to clipboard">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-        </svg>
-        <span class="btn-text">Copy SVG</span>
-      </button>
-
-      <button class="btn" id="btn-export-svg" disabled title="Download vector SVG file">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-        <span class="btn-text">SVG</span>
-      </button>
-
-      <button class="btn" id="btn-export-png" disabled title="Download high-resolution 300 DPI PNG">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-          <circle cx="8.5" cy="8.5" r="1.5"></circle>
-          <polyline points="21 15 16 10 5 21"></polyline>
-        </svg>
-        <span class="btn-text">PNG</span>
-      </button>
-
+      <details class="export-menu" id="export-menu">
+        <summary class="btn" id="btn-export-menu" title="Copy or download the sticker file" aria-label="Export">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span class="btn-text">Export</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </summary>
+        <div class="export-menu-list">
+          <button type="button" class="export-menu-item" id="btn-copy-svg" disabled title="Copy SVG markup to clipboard">Copy SVG to clipboard</button>
+          <button type="button" class="export-menu-item" id="btn-export-svg" disabled title="Download vector SVG file">Download SVG</button>
+          <button type="button" class="export-menu-item" id="btn-export-png" disabled title="Download high-resolution 300 DPI PNG">Download PNG, 300 DPI</button>
+        </div>
+      </details>
       <button class="btn btn-primary" id="btn-print" disabled title="Open print sheet dialog (⌘P)">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="6 9 6 2 18 2 18 9"></polyline>
@@ -217,11 +203,11 @@
       
       <!-- Section 1: Physical Sizing -->
       <div class="tool-section">
-        <div class="section-label">Sticker Dimensions</div>
+        <div class="section-label">Size</div>
         <div class="control-group">
           
           <div class="field">
-            <label class="field-label">Presets</label>
+            <span class="sr-only">Size presets</span>
             <div class="segmented-pill-group" id="preset-pill-group">
               <!-- Elevation Presets (Default) -->
               <button type="button" class="pill-opt pill-opt-elevation active" data-value="110x35">110×35 Top Tube</button>
@@ -251,14 +237,14 @@
 
           <div class="field-grid">
             <div class="field">
-              <label class="field-label" for="input-w-mm">Width (mm)</label>
+              <label class="field-label" for="input-w-mm">Width</label>
               <div class="stepper-wrap">
                 <input type="number" id="input-w-mm" value="110" min="20" max="400">
                 <span class="stepper-unit">mm</span>
               </div>
             </div>
             <div class="field">
-              <label class="field-label" for="input-h-mm">Height (mm)</label>
+              <label class="field-label" for="input-h-mm">Height</label>
               <div class="stepper-wrap">
                 <input type="number" id="input-h-mm" value="35" min="10" max="200">
                 <span class="stepper-unit">mm</span>
@@ -268,7 +254,7 @@
 
           <div class="field-grid">
             <div class="field">
-              <label class="field-label" for="input-radius">Corner Radius</label>
+              <label class="field-label" for="input-radius">Corners</label>
               <select id="input-radius">
                 <option value="0">Square (0mm)</option>
                 <option value="2" selected>Rounded (2mm)</option>
@@ -276,7 +262,7 @@
               </select>
             </div>
             <div class="field">
-              <label class="field-label" for="input-copies">Print Sheet Copies</label>
+              <label class="field-label" for="input-copies">Copies per sheet</label>
               <select id="input-copies">
                 <option value="1">1 Sticker</option>
                 <option value="2" selected>2 Stickers</option>
@@ -292,10 +278,10 @@
 
       <!-- Section 2: Decal Style & Appearance (Theme, Units, Title - Active in Both Modes) -->
       <div class="tool-section">
-        <div class="section-label">Sticker Style</div>
+        <div class="section-label">Look</div>
         <div class="control-group">
           <div class="field">
-            <label class="field-label" for="select-theme">Sticker Theme</label>
+            <label class="field-label" for="select-theme">Theme</label>
             <select id="select-theme">
               <option value="white" selected>Print White (Standard)</option>
               <option value="prism">Velo Spectrum (Color Pop)</option>
@@ -316,7 +302,7 @@
           </div>
 
           <div class="field">
-            <label class="field-label" for="input-title">Custom Header Title</label>
+            <label class="field-label" for="input-title">Title</label>
             <input type="text" id="input-title" placeholder="e.g. Passo dello Stelvio">
           </div>
         </div>
@@ -324,11 +310,11 @@
 
       <!-- Section 3: Granularity & Signal (Elevation Profile Only) -->
       <div class="tool-section tool-section-elevation">
-        <div class="section-label">Granularity & Signal</div>
+        <div class="section-label">Blocks</div>
         <div class="control-group">
           
           <div class="field">
-            <label class="field-label">Roadbook Block Size</label>
+            <span class="sr-only">Block length</span>
             <div class="segmented-pill-group" id="block-size-pill-group">
               <button type="button" class="pill-opt" data-value="2500">2.5 km</button>
               <button type="button" class="pill-opt active" data-value="1000">1.0 km</button>
@@ -347,7 +333,7 @@
           </div>
 
           <div class="field" id="field-custom-block" style="display: none; margin-top: 0.5rem;">
-            <label class="field-label" for="input-custom-block">Custom Block Size (meters)</label>
+            <label class="field-label" for="input-custom-block">Block length (m)</label>
             <div class="stepper-wrap">
               <input type="number" id="input-custom-block" value="1000" min="50" max="25000" step="50">
               <span class="stepper-unit">m</span>
@@ -356,7 +342,7 @@
 
           <div class="field">
             <div class="field-label">
-              <label for="slider-smoothing">Elevation Smoothing</label>
+              <label for="slider-smoothing">Smoothing</label>
               <span id="label-smoothing" class="field-value-badge">105 m</span>
             </div>
             <input type="range" id="slider-smoothing" min="1" max="21" step="2" value="7">
@@ -367,7 +353,7 @@
 
       <!-- Section 4: Elevation Overlays & Display -->
       <div class="tool-section tool-section-elevation">
-        <div class="section-label">Overlays & Cues</div>
+        <div class="section-label">Show on sticker</div>
         <div class="checkbox-grid">
           <label class="checkbox-row">
             <input type="checkbox" id="chk-block-pct" checked>
@@ -379,15 +365,15 @@
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="chk-waypoints" checked>
-            <span>Feed & cues</span>
+            <span>Cues</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="chk-wpt-labels" checked>
-            <span>Cue text labels</span>
+            <span>Cue labels</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="chk-header" checked>
-            <span>Title header</span>
+            <span>Title</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="chk-distance" checked>
@@ -399,22 +385,22 @@
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="chk-cut" checked>
-            <span>Cut guidelines</span>
+            <span>Cut lines</span>
           </label>
         </div>
       </div>
 
       <!-- Section 5: Fueling Decal Options (Fueling Mode Only) -->
       <div class="tool-section tool-section-fueling" style="display:none;">
-        <div class="section-label">Decal Overlays</div>
+        <div class="section-label">Show on sticker</div>
         <div class="checkbox-grid">
           <label class="checkbox-row">
             <input type="checkbox" id="chk-fuel-header" checked>
-            <span>Title header</span>
+            <span>Title</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="chk-fuel-cut" checked>
-            <span>Cut guidelines</span>
+            <span>Cut lines</span>
           </label>
         </div>
       </div>
@@ -438,9 +424,9 @@
           <div class="stage-zoom-controls" id="stage-zoom-controls">
             <button type="button" class="zoom-btn active" data-zoom="large" title="Large View (Default)">Large</button>
             <button type="button" class="zoom-btn" data-zoom="max" title="Full Stage Zoom">Max</button>
-            <button type="button" class="zoom-btn" data-zoom="actual" title="1:1 Actual Physical Millimeter Size">1:1 Actual</button>
-            <button type="button" class="zoom-btn" id="btn-reset-labels" title="Reset all dragged labels to auto-calculated layout">Reset Labels</button>
-            <button type="button" class="zoom-btn zoom-btn-toggle" id="btn-climb-detail" aria-pressed="false" title="Climb Detail: one zoomed sticker per categorized climb (exports & prints as a set)">Climb Detail</button>
+            <button type="button" class="zoom-btn" data-zoom="actual" title="Show at real millimetre size">Actual size</button>
+            <button type="button" class="zoom-btn" id="btn-reset-labels" title="Put dragged labels back where they started">Reset labels</button>
+            <button type="button" class="zoom-btn zoom-btn-toggle" id="btn-climb-detail" aria-pressed="false" title="Climb Detail: one zoomed sticker per categorized climb (exports & prints as a set)">Climb detail</button>
           </div>
         </div>
 
@@ -463,37 +449,37 @@
       <div class="stats-strip" id="stats-strip">
         <!-- Elevation mode stats -->
         <div class="stat-item stat-item-elevation">
-          <span class="stat-label">Total Distance</span>
+          <span class="stat-label">Distance</span>
           <span class="stat-value" id="stat-dist">--</span>
         </div>
         <div class="stat-item stat-item-elevation">
-          <span class="stat-label">Elevation Gain</span>
+          <span class="stat-label">Climbing</span>
           <span class="stat-value stat-highlight-green" id="stat-gain">--</span>
         </div>
         <div class="stat-item stat-item-elevation">
-          <span class="stat-label">Max Gradient</span>
+          <span class="stat-label">Steepest</span>
           <span class="stat-value stat-highlight-red" id="stat-max-grade">--</span>
         </div>
         <div class="stat-item stat-item-elevation">
-          <span class="stat-label">Detected Climbs</span>
+          <span class="stat-label">Climbs</span>
           <span class="stat-value stat-highlight-blue" id="stat-climbs">--</span>
         </div>
 
         <!-- Fueling mode stats -->
         <div class="stat-item stat-item-fueling" style="display:none;">
-          <span class="stat-label">Total Distance</span>
+          <span class="stat-label">Distance</span>
           <span class="stat-value" id="stat-fuel-dist">--</span>
         </div>
         <div class="stat-item stat-item-fueling" style="display:none;">
-          <span class="stat-label">Est. Time</span>
+          <span class="stat-label">Time</span>
           <span class="stat-value stat-highlight-blue" id="stat-fuel-time">--</span>
         </div>
         <div class="stat-item stat-item-fueling" style="display:none;">
-          <span class="stat-label">Total Carbs</span>
+          <span class="stat-label">Carbs</span>
           <span class="stat-value stat-highlight-green" id="stat-fuel-carbs">--</span>
         </div>
         <div class="stat-item stat-item-fueling" style="display:none;">
-          <span class="stat-label">Avg Intake</span>
+          <span class="stat-label">Per hour</span>
           <span class="stat-value stat-highlight-red" id="stat-fuel-rate">--</span>
         </div>
       </div>
@@ -508,7 +494,7 @@
         <!-- Section 1: Waypoints & Nutrition Cues (Moved to Right Panel above Climbs) -->
         <div class="tool-section">
           <div class="section-header-flex">
-            <span class="section-label" style="margin-bottom:0;">Waypoints & Feed Cues</span>
+            <span class="section-label" style="margin-bottom:0;">Cues</span>
             <span id="wpt-count-badge" class="count-badge">0</span>
           </div>
           
@@ -544,11 +530,11 @@
                 <line x1="12" y1="5" x2="12" y2="19"></line>
                 <line x1="5" y1="12" x2="19" y2="12"></line>
               </svg>
-              Add Waypoint Pin
+              Add cue
             </button>
 
             <div class="wpt-list-wrapper" id="wpt-list-wrapper">
-              <div class="wpt-empty-hint" id="wpt-empty-hint">No waypoints added yet. Click on the profile preview or add cues above.</div>
+              <div class="wpt-empty-hint" id="wpt-empty-hint">No cues yet. Click the profile to add one, or use the form above.</div>
               <div class="wpt-list" id="wpt-list"></div>
             </div>
           </div>
@@ -557,7 +543,7 @@
         <!-- Section 2: Detected Climbs Table -->
         <div class="tool-section">
           <div class="section-header-flex">
-            <span class="section-label" style="margin-bottom:0;">Detected Climbs</span>
+            <span class="section-label" style="margin-bottom:0;">Climbs</span>
             <span id="climbs-count-badge" class="count-badge">0</span>
           </div>
 
@@ -566,12 +552,12 @@
               <thead>
                 <tr>
                   <th>Cat</th>
-                  <th>Distance</th>
+                  <th>km</th>
                   <th>Length</th>
-                  <th>Avg %</th>
-                  <th>Gain</th>
+                  <th class="climb-num">Avg</th>
+                  <th class="climb-num">Gain</th>
                   <th>Summit</th>
-                  <th style="text-align:right; width:28px;">Badge</th>
+                  <th style="text-align:right; width:28px;"><span class="sr-only">On sticker</span></th>
                 </tr>
               </thead>
               <tbody id="climbs-table-body"></tbody>
@@ -603,7 +589,7 @@
                 <line x1="12" y1="5" x2="12" y2="19"></line>
                 <line x1="5" y1="12" x2="19" y2="12"></line>
               </svg>
-              Add Climb
+              Add climb
             </button>
             <p class="climb-editor-hint">A climb you add replaces the detected climbs it overlaps: span two to merge them, or add two to split one.</p>
           </details>
@@ -611,7 +597,7 @@
 
         <!-- Section 3: Roadbook Gradient Zones Legend -->
         <div class="tool-section">
-          <div class="section-label">Gradient Color Zones</div>
+          <div class="section-label">Gradient colors</div>
           <div class="legend-grid">
             <div class="legend-row">
               <span class="legend-badge z1">&lt; 5%</span>
@@ -639,7 +625,7 @@
           <!-- Top Row: Section Label + Mode Pill + Auto Plan Button -->
           <div class="fuel-card-top-header">
             <div class="fuel-header-title-group">
-              <span class="section-label" style="margin-bottom:0;">Fueling Plan</span>
+              <span class="section-label" style="margin-bottom:0;">Fueling plan</span>
               <span id="fuel-count-badge" class="count-badge">0</span>
             </div>
             <div class="fuel-header-controls">
@@ -659,15 +645,15 @@
           <!-- Strategy Telemetry Summary Cards -->
           <div class="fuel-summary-row" title="Strategy totals and hourly intake rate">
             <div class="fuel-metric-chip">
-              <span class="metric-lbl">Total CHO</span>
+              <span class="metric-lbl">Carbs</span>
               <span id="fuel-stat-total-carbs" class="metric-val">0g</span>
             </div>
             <div class="fuel-metric-chip">
-              <span class="metric-lbl">Pacing</span>
+              <span class="metric-lbl">Per hour</span>
               <span id="fuel-stat-rate" class="metric-val">0g/h</span>
             </div>
             <div class="fuel-metric-chip">
-              <span class="metric-lbl">Hydration</span>
+              <span class="metric-lbl">Fluid</span>
               <span id="fuel-stat-fluid" class="metric-val">0ml</span>
             </div>
           </div>
@@ -682,7 +668,7 @@
               </div>
             </div>
             <div class="fuel-control-field">
-              <label for="input-fuel-avg-speed" title="Overall moving average for the whole route">Avg Speed</label>
+              <label for="input-fuel-avg-speed" title="Overall moving average for the whole route">Avg speed</label>
               <div class="input-with-unit">
                 <input type="number" id="input-fuel-avg-speed" min="10" max="55" step="0.5" value="25">
                 <span class="unit-tag">km/h</span>
@@ -818,7 +804,7 @@
             <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
             <rect x="6" y="14" width="12" height="8"></rect>
           </svg>
-          <h2 id="print-dialog-title">Print Studio &amp; Sheet Setup</h2>
+          <h2 id="print-dialog-title">Print sheet</h2>
         </div>
         <button type="button" class="modal-close-btn" id="btn-close-print-modal" title="Close dialog (Esc)" aria-label="Close Print Studio">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -832,7 +818,7 @@
         <!-- Left: Live Sheet Preview -->
         <div class="print-preview-pane">
           <div class="print-preview-header">
-            <span class="preview-pane-title">Sheet Layout Preview</span>
+            <span class="preview-pane-title">Preview</span>
             <span class="preview-sheet-meta" id="print-preview-meta">A4 · 2 Copies · 110 × 35 mm</span>
           </div>
           <div class="print-paper-stage" id="print-paper-stage">
@@ -847,7 +833,7 @@
           
           <!-- Section 0: Sticker Content (Elevation vs Fueling) -->
           <div class="print-section">
-            <label class="field-label">Sticker Content</label>
+            <label class="field-label">Stickers</label>
             <div class="segmented-pill-group" id="print-type-pill-group">
               <button type="button" class="pill-opt active" data-sticker-type="active">Active View</button>
               <button type="button" class="pill-opt" data-sticker-type="elevation">Profile</button>
@@ -859,7 +845,7 @@
 
           <!-- Section 1: Copies & Theme -->
           <div class="print-section">
-            <label class="field-label">Sticker Copies</label>
+            <label class="field-label">Copies</label>
             <div class="segmented-pill-group" id="print-copies-pill-group">
               <button type="button" class="pill-opt" data-copies="1">1</button>
               <button type="button" class="pill-opt active" data-copies="2">2</button>
@@ -870,7 +856,7 @@
           </div>
 
           <div class="print-section">
-            <label class="field-label">Print Theme Palette</label>
+            <label class="field-label">Colors</label>
             <div class="segmented-pill-group" id="print-theme-pill-group">
               <button type="button" class="pill-opt active" data-theme-mode="theme">Active Theme</button>
               <button type="button" class="pill-opt" data-theme-mode="white">Ink-Saver White</button>
@@ -881,7 +867,7 @@
           <div class="print-section">
             <div class="field-grid">
               <div class="field">
-                <label class="field-label" for="select-print-paper">Paper Format</label>
+                <label class="field-label" for="select-print-paper">Paper</label>
                 <select id="select-print-paper">
                   <option value="a4" selected>A4 (210 × 297 mm)</option>
                   <option value="letter">US Letter (8.5 × 11 in)</option>
@@ -900,23 +886,23 @@
 
           <!-- Section 3: Precision Guides & Marks -->
           <div class="print-section">
-            <label class="field-label">Precision Guides &amp; Marks</label>
+            <label class="field-label">Marks</label>
             <div class="checkbox-grid">
               <label class="checkbox-item">
                 <input type="checkbox" id="chk-print-crop" checked>
-                <span>Corner Crop Marks (L-ticks for knife/ruler)</span>
+                <span>Crop marks</span>
               </label>
               <label class="checkbox-item">
                 <input type="checkbox" id="chk-print-cutlines" checked>
-                <span>Scissor Cut Guidelines (Dashed outline)</span>
+                <span>Cut lines</span>
               </label>
               <label class="checkbox-item">
                 <input type="checkbox" id="chk-print-ruler" checked>
-                <span>50mm Calibration Scale Check Ruler</span>
+                <span>50 mm ruler to check scale</span>
               </label>
               <label class="checkbox-item">
                 <input type="checkbox" id="chk-print-header" checked>
-                <span>Sheet Header &amp; Stage Telemetry</span>
+                <span>Sheet header</span>
               </label>
             </div>
           </div>
@@ -931,7 +917,7 @@
               </svg>
             </div>
             <div class="print-tip-text">
-              <strong>100% Exact Scale Guarantee:</strong> In your browser's print dialog, ensure <strong>Scale is set to 100% / Actual Size</strong> (disable "Fit to Page") and check <strong>Background Graphics</strong>.
+              In your browser's print dialog, set <strong>Scale to 100%</strong> (turn off "Fit to page") and turn on <strong>Background graphics</strong>.
             </div>
           </div>
 
@@ -1025,8 +1011,8 @@
     "./js/signal/smooth.js": "./js/signal/smooth.js?v=4ccb20a4c5",
     "./js/signal/waypoint-match.js": "./js/signal/waypoint-match.js?v=eb1d402509",
     "./js/store.js": "./js/store.js?v=b1d6ef3b13",
-    "./js/ui/actions.js": "./js/ui/actions.js?v=2d9c5715ff",
-    "./js/ui/climbs-panel.js": "./js/ui/climbs-panel.js?v=c78f3dd20d",
+    "./js/ui/actions.js": "./js/ui/actions.js?v=6696b837aa",
+    "./js/ui/climbs-panel.js": "./js/ui/climbs-panel.js?v=dbf5a9e6d6",
     "./js/ui/controls.js": "./js/ui/controls.js?v=9e23dd9ca1",
     "./js/ui/drag-engine.js": "./js/ui/drag-engine.js?v=fca5b4f4e7",
     "./js/ui/dropzone.js": "./js/ui/dropzone.js?v=48d07c8684",

@@ -12,7 +12,8 @@
     display: none;
   }
 
-  .view-switch-group {
+  /* The mobile tab bar has its own Fueling tab */
+  header.app-header .view-switch-group {
     display: none;
   }
 
@@ -28,6 +29,10 @@
 
   .btn .btn-text {
     display: none;
+  }
+
+  .actions .btn:not(.btn-icon) > svg:first-child {
+    display: inline-block;
   }
 
   .action-divider {
@@ -124,16 +129,7 @@
   }
 
   .stats-strip {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 0.45rem;
-  }
-
-  .stat-item {
-    padding: 0.45rem 0.6rem;
-  }
-
-  .stat-value {
-    font-size: 1.05rem;
+    gap: 0.35rem 1.25rem;
   }
 }
 
@@ -154,11 +150,24 @@
     gap: 0.2rem;
   }
 
-  .actions .btn {
+  .actions .btn,
+  .actions .export-menu {
     flex: 1 1 0;
     min-width: 0;
     padding: 0.38rem 0;
     gap: 0;
+    justify-content: center;
+  }
+
+  .actions .export-menu {
+    display: flex;
+    padding: 0;
+  }
+
+  .actions .export-menu > summary {
+    flex: 1;
+    justify-content: center;
+    gap: 0.15rem;
   }
 
   .action-divider {

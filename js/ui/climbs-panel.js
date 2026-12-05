@@ -76,11 +76,11 @@ export function renderClimbsTable(store) {
 
     html += `
       <tr data-climb-id="${c.id}" class="${rowClass}">
-        <td><span class="cat-pill ${catClass}">${c.category}</span>${manualTag}</td>
-        <td>${c.startKm.toFixed(1)} → ${c.summitKm.toFixed(1)}k</td>
+        <td><span class="cat-pill ${catClass}" title="${c.category}">${c.category.replace(/^Cat\s*/, '')}</span>${manualTag}</td>
+        <td>${c.startKm.toFixed(1)}–${c.summitKm.toFixed(1)}</td>
         <td>${c.lengthKm.toFixed(1)}km</td>
-        <td style="font-weight:700; color:var(--z2);">${c.avgGrade}%</td>
-        <td>+${c.gainM}m</td>
+        <td class="climb-num">${c.avgGrade}%</td>
+        <td class="climb-num">${c.gainM} m</td>
         <td>${c.summitEle}m</td>
         <td style="text-align:right; white-space:nowrap;">
           ${removeBtn}

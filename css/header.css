@@ -2,7 +2,7 @@
    Header Bar
    ========================================================================== */
 header.app-header {
-  height: 52px;
+  height: 56px;
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-color);
   padding: 0 1.25rem;
@@ -23,11 +23,12 @@ header.app-header {
 }
 
 .brand-logo {
+  display: none !important;
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  background: var(--accent-subtle);
-  color: var(--accent);
+  background: transparent;
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -40,9 +41,9 @@ header.app-header {
 }
 
 .brand-title {
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
 }
 
@@ -51,11 +52,11 @@ header.app-header {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  background: var(--bg-pill);
-  border: 1px solid var(--border-color);
-  border-radius: 20px;
-  padding: 0.3rem 0.75rem;
-  font-size: 0.76rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  font-size: 0.84rem;
   font-weight: 500;
   color: var(--text-secondary);
   max-width: 420px;
@@ -67,8 +68,7 @@ header.app-header {
 }
 
 .route-pill svg {
-  color: var(--accent);
-  flex-shrink: 0;
+  display: none;
 }
 
 /* Header Actions */
@@ -92,15 +92,16 @@ header.app-header {
   align-items: center;
   gap: 0.4rem;
   font-family: var(--font-sans);
-  font-size: 0.78rem;
+  font-size: 0.84rem;
   font-weight: 500;
-  padding: 0.38rem 0.75rem;
-  border-radius: 6px;
+  min-height: 36px;
+  padding: 0.38rem 0.8rem;
+  border-radius: 5px;
   border: 1px solid var(--border-color);
   background: var(--bg-card);
   color: var(--text-primary);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
   user-select: none;
   white-space: nowrap;
 }
@@ -108,10 +109,6 @@ header.app-header {
 .btn:hover:not(:disabled) {
   background: var(--bg-pill);
   border-color: var(--border-hover);
-}
-
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
 }
 
 .btn:disabled {
@@ -122,30 +119,21 @@ header.app-header {
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
+  font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .btn-secondary {
-  background: var(--bg-pill);
+  background: var(--bg-card);
   border-color: var(--border-color);
   color: var(--text-primary);
-  font-weight: 600;
-}
-
-#btn-share-link:not(:disabled) {
-  border-color: rgba(37, 99, 235, 0.35);
-  color: var(--accent);
-}
-
-#btn-share-link:not(:disabled):hover {
-  background: var(--accent-subtle);
-  border-color: var(--accent);
+  font-weight: 500;
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -167,9 +155,75 @@ header.app-header {
 
 .btn-icon {
   padding: 0.38rem;
+  min-width: 36px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Text buttons in the header read as words on desktop; their icons only
+   appear on narrow screens, where responsive.css hides the words. */
+.actions .btn:not(.btn-icon) > svg:first-child {
+  display: none;
+}
+
+/* Export menu: one button that opens the copy / download choices */
+.export-menu {
+  position: relative;
+}
+
+.export-menu > summary {
+  list-style: none;
+}
+
+.export-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.export-menu[open] > summary {
+  background: var(--bg-pill);
+  border-color: var(--border-hover);
+}
+
+.export-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 200;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+}
+
+.export-menu-item {
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  text-align: left;
+  min-height: 38px;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.export-menu-item:hover:not(:disabled),
+.export-menu-item:focus-visible {
+  background: var(--bg-pill);
+}
+
+.export-menu-item:disabled {
+  color: var(--text-dim);
+  cursor: not-allowed;
 }
 
 /* Theme Icons Toggle */
@@ -217,25 +271,22 @@ header.app-header {
 }
 
 .mobile-tab-btn.active {
-  color: var(--accent);
-  background: var(--accent-subtle);
-  border-color: rgba(37, 99, 235, 0.25);
+  color: var(--text-primary);
+  background: var(--bg-pill);
+  border-color: var(--border-color);
 }
 
 .mobile-tab-count {
   font-size: 0.65rem;
   font-weight: 700;
   font-family: var(--font-mono);
-  background: var(--bg-pill);
-  border: 1px solid var(--border-color);
+  background: transparent;
+  border: 0;
   color: var(--text-dim);
-  padding: 1px 5px;
-  border-radius: 10px;
+  padding: 0;
 }
 
 .mobile-tab-btn.active .mobile-tab-count {
-  background: rgba(37, 99, 235, 0.15);
-  border-color: rgba(37, 99, 235, 0.3);
-  color: var(--accent);
+  color: var(--text-primary);
 }
 

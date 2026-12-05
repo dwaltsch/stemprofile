@@ -49,7 +49,7 @@
 .toast-success svg { color: #22c55e; }
 .toast-error svg { color: #ef4444; }
 .toast-warning svg { color: #f59e0b; }
-.toast-info svg { color: #3b82f6; }
+.toast-info svg { color: var(--text-secondary); }
 
 @media (max-width: 1200px) {
   #btn-copy-svg .btn-text,
