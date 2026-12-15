@@ -51,12 +51,15 @@
 .toast-warning svg { color: #f59e0b; }
 .toast-info svg { color: var(--text-secondary); }
 
+/* Where a header button drops its word, it shows its icon instead
+   (header.css hides those icons while the words are visible). */
 @media (max-width: 1200px) {
-  #btn-copy-svg .btn-text,
   #btn-share-link .btn-text {
     display: none;
   }
-  #btn-copy-svg,
+  #btn-share-link > svg:first-child {
+    display: inline-block;
+  }
   #btn-share-link {
     padding: 0.38rem 0.5rem;
   }
@@ -75,23 +78,15 @@
   }
 }
 
-@media (max-width: 1024px) {
-  #btn-export-svg .btn-text,
-  #btn-export-png .btn-text {
-    display: none;
-  }
-  #btn-export-svg,
-  #btn-export-png {
-    padding: 0.38rem 0.5rem;
-  }
-}
-
 @media (max-width: 960px) {
   .route-pill {
     display: none;
   }
   #btn-print .btn-text {
     display: none;
+  }
+  #btn-print > svg:first-child {
+    display: inline-block;
   }
   #btn-print {
     padding: 0.38rem 0.55rem;
