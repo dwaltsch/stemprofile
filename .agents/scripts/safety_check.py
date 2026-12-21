@@ -58,6 +58,19 @@ def main():
             return
 
         payload = json.loads(raw_input)
+
+        # Claude Code (registered in .claude/settings.json) has its own format.
+        # No output means its normal permission checks decide.
+        if payload.get("hook_event_name") == "PreToolUse":
+            result = evaluate_command(payload.get("tool_input", {}).get("command", ""))
+            if result["decision"] != "allow":
+                print(json.dumps({"hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny" if result["decision"] == "deny" else "ask",
+                    "permissionDecisionReason": result["reason"],
+                }}))
+            return
+
         tool_call = payload.get("toolCall", {})
         tool_name = tool_call.get("name", "")
 
