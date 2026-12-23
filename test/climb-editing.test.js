@@ -36,13 +36,16 @@ describe('Climbs: stable ids', () => {
   it('a hidden climb stays hidden when another climb disappears and smoothing moves its summit', () => {
     const s = loaded();
     const before = s.getState().climbs;
-    const target = before[before.length - 1];
+    const target = before[1]; // climb B; the bump after it disappears below
     s.toggleClimbVisibility(target.id);
-    s.updateSettings({ climbMinGainM: 100 }); // drops the small bump if it was detected
+    s.updateSettings({ climbMinGainM: 100 }); // drops the small bump
     s.updateSettings({ smoothingWindow: 21 }, true);
     const after = s.getState().climbs;
+    assert.equal(after.length, before.length - 1, 'the bump is gone');
     const same = after.find(c => Math.abs(c.summitKm - target.summitKm) < 0.5);
-    if (same) assert.ok(s.getState().settings.hiddenClimbIds.map(Number).includes(same.id), 'same climb keeps its hidden flag');
+    assert.ok(same, 'the hidden climb is still detected');
+    assert.notEqual(climbIdFor(same.summitKm * 1000), target.id, 'its summit moved');
+    assert.ok(s.getState().settings.hiddenClimbIds.map(Number).includes(same.id), 'same climb keeps its hidden flag');
     for (const c of after) {
       if (c !== same) assert.ok(!s.getState().settings.hiddenClimbIds.map(Number).includes(c.id), `climb at ${c.summitKm} km is not hidden`);
     }

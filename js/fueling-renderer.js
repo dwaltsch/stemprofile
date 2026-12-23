@@ -89,6 +89,7 @@ export function renderFuelingSVG(state, options = {}) {
   const { dist: distUnit } = getUnitLabels(settings.units);
 
   const displayMode = fuelingState.mode || 'km'; // 'km' | 'time'
+  const indexTitle = displayMode === 'time' ? 'TIME' : distUnit.toUpperCase();
   const targetCarbs = fuelingState.targetCarbsPerHour || 75;
   const avgSpeed = fuelingState.avgSpeedKmh || 25;
 
@@ -139,19 +140,19 @@ export function renderFuelingSVG(state, options = {}) {
       const c1X = padLeft;
       const c2X = padLeft + colW + colGap;
       colTitlesMarkup = `
-        <text x="${(c1X + xDist + (wDist / 2)).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.2" font-weight="800" font-family="monospace" text-anchor="middle">${displayMode === 'time' ? 'TIME' : 'KM'}</text>
+        <text x="${(c1X + xDist + (wDist / 2)).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.2" font-weight="800" font-family="monospace" text-anchor="middle">${indexTitle}</text>
         <text x="${(c1X + xBadge + (wBadge / 2)).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.2" font-weight="800" font-family="system-ui" text-anchor="middle">TYPE</text>
         <text x="${(c1X + xDetail).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.2" font-weight="800" font-family="system-ui">CUE</text>
         <text x="${(c1X + xCarbs).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.2" font-weight="800" font-family="monospace" text-anchor="end">CHO</text>
 
-        <text x="${(c2X + xDist + (wDist / 2)).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.2" font-weight="800" font-family="monospace" text-anchor="middle">${displayMode === 'time' ? 'TIME' : 'KM'}</text>
+        <text x="${(c2X + xDist + (wDist / 2)).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.2" font-weight="800" font-family="monospace" text-anchor="middle">${indexTitle}</text>
         <text x="${(c2X + xBadge + (wBadge / 2)).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.2" font-weight="800" font-family="system-ui" text-anchor="middle">TYPE</text>
         <text x="${(c2X + xDetail).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.2" font-weight="800" font-family="system-ui">CUE</text>
         <text x="${(c2X + xCarbs).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.2" font-weight="800" font-family="monospace" text-anchor="end">CHO</text>
       `;
     } else {
       colTitlesMarkup = `
-        <text x="${(padLeft + xDist + (wDist / 2)).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.35" font-weight="800" font-family="monospace" text-anchor="middle">${displayMode === 'time' ? 'TIME' : 'KM'}</text>
+        <text x="${(padLeft + xDist + (wDist / 2)).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.35" font-weight="800" font-family="monospace" text-anchor="middle">${indexTitle}</text>
         <text x="${(padLeft + xBadge + (wBadge / 2)).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.35" font-weight="800" font-family="system-ui" text-anchor="middle">TYPE</text>
         <text x="${(padLeft + xDetail).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.35" font-weight="800" font-family="system-ui">CUE</text>
         <text x="${(padLeft + xCarbs).toFixed(2)}" y="${(padTop + 9.3).toFixed(2)}" fill="${theme.textMuted}" font-size="1.35" font-weight="800" font-family="monospace" text-anchor="end">CHO</text>
@@ -176,6 +177,7 @@ export function renderFuelingSVG(state, options = {}) {
   const contentH = Math.max(10, footerY - contentY - 0.5);
   let rowsMarkup = '';
   const itemCount = items.length;
+  let hiddenCount = 0; // cues that don't fit on the decal
 
   if (itemCount === 0) {
     rowsMarkup = `
@@ -194,9 +196,11 @@ export function renderFuelingSVG(state, options = {}) {
     const textY = (rowH / 2) + (fontSize * 0.35);
 
     // Bounded capacity to prevent clobbering footer or bleeding off decal
-    const maxFitPerCol = Math.floor(contentH / rowH);
+    // (the epsilon keeps rounding from dropping the last row when the rows fill the height exactly)
+    const maxFitPerCol = Math.floor(contentH / rowH + 1e-9);
     const maxVisibleTotal = maxFitPerCol * numCols;
     const visibleItems = items.slice(0, maxVisibleTotal);
+    hiddenCount = itemCount - visibleItems.length;
 
     visibleItems.forEach((item, idx) => {
       const colIdx = isMultiCol ? Math.floor(idx / maxFitPerCol) : 0;
@@ -290,9 +294,7 @@ export function renderFuelingSVG(state, options = {}) {
   }
 
   // 5. Footer Summary Markup
-  const overflowNotice = (items.length > 0 && Math.floor((footerY - contentY) / Math.min(7.5, Math.max(2.8, (footerY - contentY) / Math.ceil(items.length / (W >= 55 && items.length >= 6 ? 2 : 1))))) * (W >= 55 && items.length >= 6 ? 2 : 1) < items.length)
-    ? ` · +${items.length - Math.floor((footerY - contentY) / Math.min(7.5, Math.max(2.8, (footerY - contentY) / Math.ceil(items.length / (W >= 55 && items.length >= 6 ? 2 : 1))))) * (W >= 55 && items.length >= 6 ? 2 : 1)} in studio`
-    : '';
+  const overflowNotice = hiddenCount > 0 ? ` · +${hiddenCount} in studio` : '';
 
   const footerMarkup = `
     <g class="fueling-footer">

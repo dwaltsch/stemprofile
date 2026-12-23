@@ -259,29 +259,31 @@ describe('Fueling Module: Default Plan Generation', () => {
       caffGelCarbs: 35
     };
 
+    // Long enough for bars and bottles early on, gels later, and one gel of each kind before a climb
     const plan = generateDefaultFuelPlan({
-      points: mockPoints,
-      stats: mockStats,
-      climbs: [],
+      points: Array.from({ length: 13 }, (_, i) => ({ dist: i * 10000, smoothEle: 200 })),
+      stats: { ...mockStats, totalDist: 120000 },
+      climbs: [
+        { id: 'c1', category: 'Cat 1', startKm: 60, summitKm: 64, enabled: true },
+        { id: 'c3', category: 'Cat 3', startKm: 90, summitKm: 94, enabled: true }
+      ],
       waypoints: [],
       config: {
         productDefaults: customDefaults
       }
     });
 
-    assert.ok(plan.length > 0);
-    const gel = plan.find(it => it.type === 'gel');
-    if (gel) {
-      assert.strictEqual(gel.carbsG, 30);
-    }
-    const bottle = plan.find(it => it.type === 'bottle_mix');
-    if (bottle) {
-      assert.strictEqual(bottle.carbsG, 55);
-      assert.strictEqual(bottle.fluidMl, 600);
-    }
-    const bar = plan.find(it => it.type === 'bar');
-    if (bar) {
-      assert.strictEqual(bar.carbsG, 42);
+    const expected = {
+      gel: [30, 0],
+      bottle_mix: [55, 600],
+      bar: [42, 0],
+      gel_high_carb: [45, 0],
+      caff_gel: [35, 0]
+    };
+    for (const [type, amounts] of Object.entries(expected)) {
+      const ofType = plan.filter(it => it.type === type);
+      assert.ok(ofType.length > 0, `Plan should contain a ${type}`);
+      for (const it of ofType) assert.deepStrictEqual([it.carbsG, it.fluidMl], amounts, type);
     }
 
     const allPlanText = plan.map(it => `${it.name} ${it.notes || ''}`).join(' ');
@@ -688,6 +690,44 @@ describe('Fueling Module: Ultra-Distance & Loop Course Robustness', () => {
 
     // Decal height is 115mm, footer is at 108.4mm; last row must be <= 106mm
     assert.ok(maxRowY <= 106, `Max row Y (${maxRowY}mm) must not exceed 106mm on 115mm decal`);
+  });
+
+  it('never drops a cue without saying so: drawn rows + "+N in studio" = all cues', async () => {
+    const { renderFuelingSVG } = await import('../js/fueling-renderer.js');
+    const sizes = [[35, 115], [35, 90], [35, 150], [40, 100], [60, 140], [70, 115]];
+    for (const [fuelingWidthMm, fuelingHeightMm] of sizes) {
+      const minRowsPerCol = Math.floor((fuelingHeightMm - 20.5) / 2.8); // 13.1 header, 6.6 footer, 0.5 gap, 0.3 spare
+      for (let n = 1; n <= 90; n++) {
+        const items = Array.from({ length: n }, (_, i) => ({ id: `it-${i}`, distM: (i + 1) * 3000, name: 'Gel', type: 'gel', carbsG: 25 }));
+        const svg = renderFuelingSVG({
+          settings: { fuelingWidthMm, fuelingHeightMm, theme: 'white' },
+          stats: { totalDist: 300000 },
+          fueling: { mode: 'km', items }
+        });
+        const drawn = svg.match(/class="fuel-item-row"/g).length;
+        const noticed = Number(svg.match(/\+(\d+) in studio/)?.[1] ?? 0);
+        const at = `${n} cues on ${fuelingWidthMm}x${fuelingHeightMm} mm`;
+        assert.equal(drawn + noticed, n, `${at}: ${drawn} drawn, ${noticed} noticed`);
+        if (n <= minRowsPerCol) assert.equal(drawn, n, `${at}: all of them fit`);
+      }
+    }
+  });
+
+  it('titles the distance column with the unit it shows', async () => {
+    const { renderFuelingSVG } = await import('../js/fueling-renderer.js');
+    const items = Array.from({ length: 8 }, (_, i) => ({ id: `it-${i}`, distM: (i + 1) * 16093.44, timeSec: 3600, name: 'Gel', type: 'gel', carbsG: 25 }));
+    const titlesOf = (units, mode, fuelingWidthMm) => {
+      const svg = renderFuelingSVG({
+        settings: { units, fuelingWidthMm, fuelingHeightMm: 115 },
+        stats: { totalDist: 160000 },
+        fueling: { mode, items }
+      });
+      return [...svg.matchAll(/>(KM|MI|TIME)<\/text>/g)].map(m => m[1]);
+    };
+    assert.deepEqual(titlesOf('metric', 'km', 35), ['KM']);
+    assert.deepEqual(titlesOf('imperial', 'km', 35), ['MI']);
+    assert.deepEqual(titlesOf('imperial', 'km', 70), ['MI', 'MI']);
+    assert.deepEqual(titlesOf('imperial', 'time', 35), ['TIME']);
   });
 
   it('renders multi-column 2-column layout when decal width >= 55mm', async () => {
