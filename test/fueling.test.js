@@ -813,3 +813,108 @@ describe('Fueling: product defaults and item edits', () => {
     assert.equal(s.canUndo(), before, 'an empty edit records nothing');
   });
 });
+
+describe('Fueling: the plan matches what it promises', () => {
+  /** Route with climbs [startKm, lengthKm, grade%], each followed by the same descent. */
+  const loadRoute = (km, climbs = []) => {
+    const gradeAt = d => {
+      for (const [start, len, grade] of climbs) {
+        if (d >= start && d < start + len) return grade;
+        if (d >= start + len && d < start + 2 * len) return -grade;
+      }
+      return 0;
+    };
+    let ele = 300;
+    const coords = [];
+    for (let i = 0; i <= km * 20; i++) {
+      coords.push({ lat: 40 + (i * 50) / 111195, lon: 10, ele });
+      ele += gradeAt(i / 20) * 0.5;
+    }
+    const s = createStore();
+    s.setTrack({ title: 'Plan', coords });
+    return s;
+  };
+  // All longer than two hours at 25 km/h
+  const routes = {
+    'flat 60 km': [60],
+    'flat 150 km': [150],
+    'one long climb': [100, [[40, 15, 7]]],
+    'three climbs': [140, [[20, 8, 6], [55, 12, 7], [100, 10, 7]]],
+    'eight short climbs': [120, [10, 23, 36, 49, 62, 75, 88, 101].map(start => [start, 3, 6])],
+    'five HC climbs': [180, [[10, 12, 7], [40, 14, 7], [75, 12, 8], [110, 13, 7], [145, 15, 7]]],
+    '600 km': [600, Array.from({ length: 14 }, (_, i) => [20 + i * 40, 6, 6])]
+  };
+
+  for (const [name, [km, climbs]] of Object.entries(routes)) {
+    it(`meets the carb target and plans drinks: ${name}`, () => {
+      const s = loadRoute(km, climbs);
+      for (const target of [40, 60, 75, 90, 120]) {
+        s.updateFuelSettings({ targetCarbsPerHour: target });
+        s.regenerateFuelPlan();
+        const { items } = s.getState().fueling;
+        const hours = km / 25;
+        const rate = items.reduce((sum, it) => sum + it.carbsG, 0) / hours;
+        assert.ok(Math.abs(rate - target) <= target * 0.15, `target ${target} g/h: the plan gives ${rate.toFixed(0)} g/h`);
+
+        const drinks = [0, ...items.filter(it => it.fluidMl > 0).map(it => it.timeSec), hours * 3600];
+        const longestDry = Math.max(...drinks.slice(1).map((t, i) => t - drinks[i])) / 60;
+        assert.ok(longestDry <= 120, `target ${target} g/h: ${longestDry.toFixed(0)} min without a drink`);
+
+        assert.ok(items.every((it, i) => i === 0 || it.distM >= items[i - 1].distM), 'in route order');
+      }
+    });
+  }
+
+  it('still fuels the big climbs first', () => {
+    const s = loadRoute(...routes['three climbs']);
+    const names = s.getState().fueling.items.map(it => it.name);
+    const big = s.getState().climbs.filter(c => c.category === 'HC' || c.category === 'Cat 1');
+    assert.ok(big.length > 0);
+    for (const c of big) assert.ok(names.includes(`Caff Gel (${c.category})`), `${c.category} in ${names.join(', ')}`);
+  });
+
+  it('prints the carbs per hour the plan delivers, not the target', async () => {
+    const { renderFuelingSVG } = await import('../js/fueling-renderer.js');
+    // 120 g over 50 km at a constant 25 km/h = 2 h -> 60 g/h
+    const svg = renderFuelingSVG({
+      settings: { fuelingWidthMm: 35, fuelingHeightMm: 115 },
+      stats: { totalDist: 50000 },
+      fueling: {
+        targetCarbsPerHour: 75,
+        avgSpeedKmh: 25,
+        pacingMode: 'constant',
+        items: [10000, 20000, 30000].map((distM, i) => ({ id: `i${i}`, distM, name: 'Mix', type: 'bottle_mix', carbsG: 40 }))
+      },
+      points: [{ dist: 0, smoothEle: 0, grade: 0 }, { dist: 50000, smoothEle: 0, grade: 0 }]
+    });
+    assert.ok(svg.includes('120g CHO · ~60g/h'), svg.match(/[^>]*g\/h/)?.[0]);
+  });
+
+  it('quick-add buttons add what they show: the rider\'s own amounts and the right type', async () => {
+    const { installStubDocument } = await import('./helpers/stub-document.js');
+    const { initFuelingPanel } = await import('../js/ui/fueling-panel.js');
+    const dom = installStubDocument();
+    try {
+      const buttons = Object.fromEntries(['gel', 'gel_high_carb', 'caff_gel', 'bottle_mix', 'bar', 'water'].map(preset => {
+        const btn = document.createElement('button');
+        btn.dataset.fuelPreset = preset;
+        return [preset, btn];
+      }));
+      document.querySelectorAll = sel => (sel === '[data-fuel-preset]' ? Object.values(buttons) : []);
+      const s = loadRoute(60);
+      s.updateProductDefaults({ gelCarbs: 45, hcGelCarbs: 60, caffGelCarbs: 33, bottleCarbs: 80, bottleFluidMl: 750, barCarbs: 50 });
+      initFuelingPanel(s);
+
+      const expected = { gel: [45, 0], gel_high_carb: [60, 0], caff_gel: [33, 0], bottle_mix: [80, 750], bar: [50, 0], water: [0, 750] };
+      for (const [preset, amounts] of Object.entries(expected)) {
+        const before = new Set(s.getState().fueling.items.map(it => it.id));
+        buttons[preset].listeners.click[0]();
+        const [added] = s.getState().fueling.items.filter(it => !before.has(it.id));
+        assert.equal(added.type, preset);
+        assert.deepEqual([added.carbsG, added.fluidMl], amounts, preset);
+      }
+    } finally {
+      dom.restore();
+    }
+  });
+});

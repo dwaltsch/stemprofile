@@ -152,14 +152,8 @@ export function initFuelingPanel(store) {
         nextDistM = Math.min(stats.totalDist - 1000, nextDistM);
       }
 
-      store.addFuelItem({
-        distM: nextDistM,
-        name: preset.name,
-        type: preset.type,
-        icon: preset.icon,
-        carbsG: preset.carbsG,
-        fluidMl: preset.fluidMl
-      });
+      // Carbs and fluid come from the rider's product defaults, as shown on the button
+      store.addFuelItem({ distM: nextDistM, name: preset.name, type: preset.type, icon: preset.icon });
 
       showToast(`Added ${preset.name}`, 'success');
     });

@@ -90,7 +90,6 @@ export function renderFuelingSVG(state, options = {}) {
 
   const displayMode = fuelingState.mode || 'km'; // 'km' | 'time'
   const indexTitle = displayMode === 'time' ? 'TIME' : distUnit.toUpperCase();
-  const targetCarbs = fuelingState.targetCarbsPerHour || 75;
   const avgSpeed = fuelingState.avgSpeedKmh || 25;
 
   const intakeStats = calculateHourlyIntake(items, stats.totalDist, avgSpeed, getStatePacing(state));
@@ -131,9 +130,9 @@ export function renderFuelingSVG(state, options = {}) {
     // Scale font size dynamically to prevent title overflow
     const titleFontSize = title.length > 18 ? 1.9 : 2.3;
     const totalDistU = (stats.totalDist * dFactor).toFixed(0);
-    const summaryText = contentW >= 36
-      ? `${intakeStats.totalCarbsG}g CHO · ~${targetCarbs}g/h · ${totalDistU}${distUnit}`
-      : `${intakeStats.totalCarbsG}g CHO · ~${targetCarbs}g/h`;
+    // What the plan delivers, not the target: the rider eats what is on the sticker
+    const intakeText = `${intakeStats.totalCarbsG}g CHO · ~${intakeStats.avgCarbsPerHour}g/h`;
+    const summaryText = contentW >= 36 ? `${intakeText} · ${totalDistU}${distUnit}` : intakeText;
 
     let colTitlesMarkup = '';
     if (isMultiCol) {

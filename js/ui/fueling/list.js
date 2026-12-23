@@ -99,12 +99,14 @@ export function renderFuelingPanel(store) {
   const chipBar = document.getElementById('chip-bar-carbs');
   const chipHc = document.getElementById('chip-hc-carbs');
   const chipCaff = document.getElementById('chip-caff-carbs');
+  const chipWater = document.getElementById('chip-water-fluid');
 
   if (chipGel) chipGel.textContent = `${defs.gelCarbs ?? 25}g`;
   if (chipBottle) chipBottle.textContent = `${defs.bottleCarbs ?? 40}g`;
   if (chipBar) chipBar.textContent = `${defs.barCarbs ?? 35}g`;
   if (chipHc) chipHc.textContent = `${defs.hcGelCarbs ?? 40}g`;
   if (chipCaff) chipCaff.textContent = `${defs.caffGelCarbs ?? 30}g`;
+  if (chipWater) chipWater.textContent = `${defs.bottleFluidMl ?? 500}ml`;
 
   if (hourlyHost) {
     if (intake.hours.length === 0 || stats.totalDist <= 0) {

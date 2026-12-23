@@ -47,7 +47,7 @@ export const FUEL_PRESETS = {
   gel_high_carb: {
     id: 'gel_high_carb',
     name: 'HC Gel',
-    type: 'gel',
+    type: 'gel_high_carb',
     icon: '⚡⚡',
     shortCode: 'HC GEL',
     carbsG: 40,
@@ -67,7 +67,7 @@ export const FUEL_PRESETS = {
   bottle_mix: {
     id: 'bottle_mix',
     name: 'Carb Mix',
-    type: 'bottle',
+    type: 'bottle_mix',
     icon: '🍾',
     shortCode: 'MIX',
     carbsG: 40,
@@ -77,7 +77,7 @@ export const FUEL_PRESETS = {
   bottle_super: {
     id: 'bottle_super',
     name: 'Super Mix',
-    type: 'bottle',
+    type: 'bottle_super',
     icon: '🍾',
     shortCode: 'SUPER',
     carbsG: 80,
