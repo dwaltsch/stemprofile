@@ -3,6 +3,10 @@
  *
  * Builds valid in-memory Garmin FIT binaries (course, records, course points)
  * for parser tests and as seed inputs for the fuzz suite.
+ *
+ * Message and field numbers follow Garmin's FIT profile. The parser must also
+ * read files this helper did not write: see 'reads files written by Garmin's
+ * own encoder' in parser.test.js.
  */
 
 /**
@@ -21,27 +25,27 @@ export function createTestFit({
   header[8] = 0x2E; header[9] = 0x46; header[10] = 0x49; header[11] = 0x54;
   const chunks = [];
 
-  // Course Msg 6 (Definition + Data)
+  // Course Msg 31 (Definition + Data)
   if (courseName) {
-    chunks.push(new Uint8Array([0x40, 0, isBE ? 1 : 0, isBE ? 0 : 6, isBE ? 6 : 0, 1, 4, 32, 7]));
+    chunks.push(new Uint8Array([0x40, 0, isBE ? 1 : 0, isBE ? 0 : 31, isBE ? 31 : 0, 1, 5, 32, 7]));
     const nameBuf = new Uint8Array(1 + 32);
     nameBuf[0] = 0x00;
     Buffer.from(courseName + '\0').copy(nameBuf, 1);
     chunks.push(nameBuf);
   }
 
-  // Record Msg 19 (Definition)
+  // Record Msg 20 (Definition)
   if (useEnhancedAltitude) {
     chunks.push(new Uint8Array([
-      0x41, 0, isBE ? 1 : 0, isBE ? 0 : 19, isBE ? 19 : 0, 3,
+      0x41, 0, isBE ? 1 : 0, isBE ? 0 : 20, isBE ? 20 : 0, 3,
       0, 4, 0x85,  // position_lat
       1, 4, 0x85,  // position_long
-      73, 4, 0x86  // enhanced_altitude
+      78, 4, 0x86  // enhanced_altitude
     ]));
   } else if (hasDevData) {
     // Has 1 standard field + 1 dev field (size 2)
     chunks.push(new Uint8Array([
-      0x61, 0, isBE ? 1 : 0, isBE ? 0 : 19, isBE ? 19 : 0, 3,
+      0x61, 0, isBE ? 1 : 0, isBE ? 0 : 20, isBE ? 20 : 0, 3,
       0, 4, 0x85,  // position_lat
       1, 4, 0x85,  // position_long
       2, 2, 0x84,  // altitude
@@ -50,7 +54,7 @@ export function createTestFit({
     ]));
   } else {
     chunks.push(new Uint8Array([
-      0x41, 0, isBE ? 1 : 0, isBE ? 0 : 19, isBE ? 19 : 0, 3,
+      0x41, 0, isBE ? 1 : 0, isBE ? 0 : 20, isBE ? 20 : 0, 3,
       0, 4, 0x85,  // position_lat
       1, 4, 0x85,  // position_long
       2, 2, 0x84   // altitude

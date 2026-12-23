@@ -661,6 +661,41 @@ describe('Parser Module: Modular Registry & Dispatcher', () => {
 });
 
 describe('Parser Module: FIT Ingestion', () => {
+  // Written by Garmin's own encoder (npm @garmin/fitsdk 21.223.0), not by helpers/fit-builder.js:
+  // the helper and the parser can share a wrong field number, this file can't.
+  // Course "Grossglockner": 4 records, a lap and a summit course point.
+  const GARMIN_FILES = {
+    'altitude (field 2)':
+      'DgLnUuoAAAAuRklU4iVAAAAAAAUAAQIBAoQCAoQEBIYDBIwABv8AAQCFQYxFAQAAAEEAAB8AAgUOBwQBAgFHcm9zc2dsb2NrbmVy' +
+      'AAJCAAATAAQDBIUEBIUFBIUGBIUCGEt+ITwrGgkywYMhPCsaCUMAABQABf0EhgAEhQEEhQUEhgIChAMAfv0VGEt+ITwrGgkAAAAA' +
+      'TB0DPH79FSEdgCE8KxoJYLIBAEYeA3h+/RUp74EhPCsaCcBkAwBAHwO0fv0VMsGDITwrGgkgFwUAOiBEAAAgAAUBBIYCBIUDBIUF' +
+      'AQIGBAcEAH79FSnvgSE8KxoJAVRvcABxMQ==',
+    'enhanced_altitude (field 78)':
+      'DgLnUgUBAAAuRklUvO1AAAAAAAUAAQIBAoQCAoQEBIYDBIwABv8AAQCFQYxFAQAAAEEAAB8AAgUOBwQBAgFHcm9zc2dsb2NrbmVy' +
+      'AAJCAAATAAQDBIUEBIUFBIUGBIUCGEt+ITwrGgkywYMhPCsaCUMAABQABv0EhgAEhQEEhQUEhk4EhkkEhgMAfv0VGEt+ITwrGgkA' +
+      'AAAATB0AAIgTAAADPH79FSEdgCE8KxoJYLIBAEYeAACIEwAAA3h+/RUp74EhPCsaCcBkAwBAHwAAiBMAAAO0fv0VMsGDITwrGgkg' +
+      'FwUAOiAAAIgTAABEAAAgAAUBBIYCBIUDBIUFAQIGBAcEAH79FSnvgSE8KxoJAVRvcAAnqQ=='
+  };
+
+  for (const [name, base64] of Object.entries(GARMIN_FILES)) {
+    it(`reads files written by Garmin's own encoder: ${name}`, () => {
+      const result = parseFIT(new Uint8Array(Buffer.from(base64, 'base64')), 'ride.fit');
+
+      assert.equal(result.title, 'Grossglockner');
+      assert.deepEqual(result.coords.map(c => c.ele), [1000, 1050, 1100, 1150]);
+      [47.1, 47.11, 47.12, 47.13].forEach((lat, i) => {
+        assert.ok(Math.abs(result.coords[i].lat - lat) < 1e-6, `lat of record ${i}`);
+        assert.ok(Math.abs(result.coords[i].lon - 12.8) < 1e-6, `lon of record ${i}`);
+      });
+
+      assert.equal(result.rawWaypoints.length, 1);
+      const [top] = result.rawWaypoints;
+      assert.equal(top.name, 'Top');
+      assert.equal(top.sym, 'Summit');
+      assert.ok(Math.abs(top.lat - 47.12) < 1e-6);
+    });
+  }
+
   it('parses standard FIT course with records and waypoints', () => {
     const fitBuf = createTestFit({
       courseName: 'Transcontinental CP1',
@@ -690,7 +725,7 @@ describe('Parser Module: FIT Ingestion', () => {
     assert.equal(result.rawWaypoints[1].sym, 'Summit');
   });
 
-  it('supports enhanced altitude field (field 73, uint32)', () => {
+  it('supports enhanced altitude field (field 78, uint32)', () => {
     const fitBuf = createTestFit({
       records: [
         { lat: 45.0, lon: 6.0, ele: 2400 },

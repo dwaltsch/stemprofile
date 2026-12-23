@@ -2,7 +2,18 @@
  * Garmin FIT binary parser: record messages, course points and header validation.
  *
  * @module parsers/fit
+ *
+ * Message and field numbers come from Garmin's FIT profile (Profile.xlsx in the FIT SDK).
  */
+
+/** Global message numbers. */
+const MSG_RECORD = 20;
+const MSG_COURSE = 31;
+const MSG_COURSE_POINT = 32;
+
+/** Field numbers. */
+const COURSE_NAME = 5;
+const RECORD_ENHANCED_ALTITUDE = 78;
 
 /**
  * Garmin FIT Course Point Type enum mapping.
@@ -216,16 +227,16 @@ export function parseFIT(buffer, fileName = '') {
 
         const isLE = def.isLE;
 
-        if (def.globalMsgNum === 6) { // Course Message
+        if (def.globalMsgNum === MSG_COURSE) { // Course Message
           let fOffset = cur;
           for (const f of def.fields) {
-            if (f.fieldDefNum === 4) { // name
+            if (f.fieldDefNum === COURSE_NAME) { // name
               const courseName = decodeFitString(view, fOffset, f.size);
               if (courseName) title = courseName;
             }
             fOffset += f.size;
           }
-        } else if (def.globalMsgNum === 19) { // Record Message
+        } else if (def.globalMsgNum === MSG_RECORD) { // Record Message
           let fOffset = cur;
           let latSint = null;
           let lonSint = null;
@@ -238,7 +249,7 @@ export function parseFIT(buffer, fileName = '') {
             } else if (f.fieldDefNum === 1 && f.size === 4) { // position_long (sint32)
               const raw = view.getInt32(fOffset, isLE);
               if (raw !== 0x7FFFFFFF && raw !== 0) lonSint = raw;
-            } else if (f.fieldDefNum === 73 && f.size === 4) { // enhanced_altitude (uint32)
+            } else if (f.fieldDefNum === RECORD_ENHANCED_ALTITUDE && f.size === 4) { // enhanced_altitude (uint32)
               const raw = view.getUint32(fOffset, isLE);
               if (raw !== 0xFFFFFFFF) altMeters = (raw / 5) - 500;
             } else if (f.fieldDefNum === 2 && f.size === 2 && isNaN(altMeters)) { // altitude (uint16)
@@ -258,7 +269,7 @@ export function parseFIT(buffer, fileName = '') {
 
             coords.push({ lat, lon, ele });
           }
-        } else if (def.globalMsgNum === 32) { // Course Point Message
+        } else if (def.globalMsgNum === MSG_COURSE_POINT) { // Course Point Message
           let fOffset = cur;
           let latSint = null;
           let lonSint = null;
