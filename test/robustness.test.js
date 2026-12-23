@@ -740,7 +740,9 @@ describe('Performance Budgets: Worst Case the Limits Allow', () => {
   });
 
   it('builds and opens a share link within budget', () => {
-    const { value: link, ms } = timed(() => serializeBinaryState(store.getState()));
+    const sender = createStore(); // its own route, so the test also works when run alone
+    sender.setTrack({ title: 'Worst', coords, rawWaypoints });
+    const { value: link, ms } = timed(() => serializeBinaryState(sender.getState()));
     assert.ok(ms < 2000, `building the link took ${ms} ms`);
     const opened = timed(() => createStore().loadPayload(deserializeBinaryState(link)));
     assert.equal(opened.value, true);
