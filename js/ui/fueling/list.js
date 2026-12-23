@@ -10,6 +10,37 @@ import { escapeHtml } from '../../escape.js';
 import { getUnitFactors, getUnitLabels } from '../../units.js';
 import { setHTML } from '../html.js';
 
+// Rendering replaces every card. While a click, an open type menu or a move to the next field is
+// under way that would remove the element it is aimed at, so the cards wait until it is done.
+const hold = { pointer: false, menu: false, change: false };
+let waitingStore = null;
+
+/**
+ * Makes the cue cards wait with re-rendering.
+ *
+ * @param {'pointer'|'menu'|'change'} reason - Pressed pointer, open type menu, field losing focus
+ */
+export function holdCards(reason) {
+  hold[reason] = true;
+}
+
+/**
+ * Ends a hold; cards that had to wait render once the current event is fully handled.
+ *
+ * @param {'pointer'|'menu'|'change'} reason
+ */
+export function releaseCards(reason) {
+  setTimeout(() => {
+    hold[reason] = false;
+    if (!waitingStore || isHeld()) return;
+    renderFuelingPanel(waitingStore);
+  }, 0);
+}
+
+function isHeld() {
+  return hold.pointer || hold.menu || hold.change;
+}
+
 /**
  * Renders the fueling cues list and hourly intake meter.
  *
@@ -135,6 +166,9 @@ export function renderFuelingPanel(store) {
   }
 
   // 2. Render Fueling Item Cards
+  waitingStore = isHeld() ? store : null;
+  if (waitingStore) return;
+
   if (items.length === 0) {
     if (emptyHint) emptyHint.style.display = 'block';
     setHTML(listEl, '');
@@ -269,7 +303,9 @@ export function renderFuelingPanel(store) {
     const restoredEl = listEl.querySelector(`[data-action="${activeAction}"][data-id="${activeId}"]`);
     if (restoredEl) {
       restoredEl.focus();
-      if (selStart !== null && selEnd !== null && typeof restoredEl.setSelectionRange === 'function') {
+      if (restoredEl.type === 'number') {
+        restoredEl.select(); // as after tabbing in; number fields don't report a selection
+      } else if (selStart !== null && selEnd !== null && typeof restoredEl.setSelectionRange === 'function') {
         try {
           restoredEl.setSelectionRange(selStart, selEnd);
         } catch (_) {}

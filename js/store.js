@@ -49,6 +49,7 @@ import {
  * @property {function(boolean): void} setClimbDetail - Toggles climb detail mode
  * @property {function(number, number): (Object|null)} addManualClimb - Marks a climb by hand
  * @property {function(string|number): void} removeManualClimb - Removes a manual climb
+ * @property {function(number, number): (Object|null)} reorderFuelItems - Moves a fuel item in the list and on the route
  */
 
 const MAX_ITEM_CARBS_G = 500;
@@ -242,17 +243,26 @@ export function createStore(initialSettings = {}) {
     return Math.round(getStatePacing(state).timeAt(distM));
   }
 
+  /** Recomputes elapsed time and terrain hazard for one fuel item. */
+  function retimeFuelItem(it) {
+    it.timeSec = fuelTimeAt(it.distM);
+    it.timeStr = formatElapsedSeconds(it.timeSec);
+    const hazard = detectTerrainHazard(state.points, it.distM, state.climbs, state.fueling);
+    it.grade = hazard.grade;
+    it.isHazard = hazard.isHazard;
+    it.hazardType = hazard.type;
+    it.hazardMessage = hazard.message;
+  }
+
   /** Recomputes elapsed time and terrain hazard for every fuel item. */
   function retimeFuelItems() {
-    state.fueling.items.forEach(it => {
-      it.timeSec = fuelTimeAt(it.distM);
-      it.timeStr = formatElapsedSeconds(it.timeSec);
-      const hazard = detectTerrainHazard(state.points, it.distM, state.climbs, state.fueling);
-      it.grade = hazard.grade;
-      it.isHazard = hazard.isHazard;
-      it.hazardType = hazard.type;
-      it.hazardMessage = hazard.message;
-    });
+    state.fueling.items.forEach(retimeFuelItem);
+  }
+
+  /** Keeps a fuel item's distance on the route (whole metres). */
+  function clampToRoute(distM) {
+    const end = state.stats ? Math.floor(state.stats.totalDist) : Infinity;
+    return Math.min(end, Math.max(0, Math.round(distM)));
   }
 
   /**
@@ -267,8 +277,8 @@ export function createStore(initialSettings = {}) {
     if (state.points.length < 2 || !state.stats) return;
     const plan = sanitizeSharedFueling(shared, state.stats.totalDist);
     if (plan) state.fueling = { ...state.fueling, ...plan.config };
-    if (plan && plan.items) {
-      state.fueling.items = plan.items;
+    if (plan && (plan.items || plan.customized)) {
+      state.fueling.items = plan.items || []; // the sender may have cleared the plan
       state.fueling.customized = plan.customized;
       retimeFuelItems();
     } else {
@@ -696,7 +706,7 @@ export function createStore(initialSettings = {}) {
      */
     addFuelItem(itemData) {
       checkpoint();
-      const distM = Math.max(0, itemData.distM || 0);
+      const distM = clampToRoute(itemData.distM || 0);
       const timeSec = fuelTimeAt(distM);
       const hazard = detectTerrainHazard(state.points, distM, state.climbs, state.fueling);
 
@@ -704,7 +714,7 @@ export function createStore(initialSettings = {}) {
 
       const newItem = {
         id: generateFuelId(),
-        distM: Math.round(distM),
+        distM,
         timeSec,
         timeStr: formatElapsedSeconds(timeSec),
         name: clampText((itemData.name || 'Fuel Item').trim(), MAX_LABEL_CHARS),
@@ -729,7 +739,7 @@ export function createStore(initialSettings = {}) {
     },
 
     /**
-     * Updates an existing fuel item.
+     * Updates an existing fuel item. A distance past the finish becomes the finish.
      * @param {string} id
      * @param {Object} partial
      */
@@ -737,18 +747,13 @@ export function createStore(initialSettings = {}) {
       const it = state.fueling.items.find(item => item.id === id);
       if (!it) return;
       const changes = sanitizeFuelItemPatch(partial);
+      if (changes.distM !== undefined) changes.distM = clampToRoute(changes.distM);
       if (Object.keys(changes).length === 0) return;
       checkpoint(`fuel:${id}:${Object.keys(changes).sort().join(',')}`);
       Object.assign(it, changes);
 
       if (changes.distM !== undefined) {
-        it.timeSec = fuelTimeAt(it.distM);
-        it.timeStr = formatElapsedSeconds(it.timeSec);
-        const hazard = detectTerrainHazard(state.points, it.distM, state.climbs, state.fueling);
-        it.grade = hazard.grade;
-        it.isHazard = hazard.isHazard;
-        it.hazardType = hazard.type;
-        it.hazardMessage = hazard.message;
+        retimeFuelItem(it);
         state.fueling.items.sort((a, b) => a.distM - b.distM);
       }
 
@@ -770,19 +775,27 @@ export function createStore(initialSettings = {}) {
     },
 
     /**
-     * Reorders fuel items by array index.
+     * Moves a fuel item to another place in the list. The list is in route order, so the
+     * item also moves on the route: halfway between its new neighbours (or the start / finish).
+     *
      * @param {number} startIndex
      * @param {number} endIndex
+     * @returns {Object|null} The moved item, or null when nothing moved
      */
     reorderFuelItems(startIndex, endIndex) {
       const items = state.fueling.items;
-      if (startIndex < 0 || startIndex >= items.length || endIndex < 0 || endIndex >= items.length) return;
-      if (startIndex !== endIndex) checkpoint();
-      const [removed] = items.splice(startIndex, 1);
-      items.splice(endIndex, 0, removed);
+      if (startIndex === endIndex || !items[startIndex] || !items[endIndex]) return null;
+      checkpoint();
+      const [moved] = items.splice(startIndex, 1);
+      items.splice(endIndex, 0, moved);
+      const before = endIndex > 0 ? items[endIndex - 1].distM : 0;
+      const after = endIndex < items.length - 1 ? items[endIndex + 1].distM : (state.stats ? state.stats.totalDist : before);
+      moved.distM = clampToRoute((before + after) / 2);
+      retimeFuelItem(moved);
       state.fueling.customized = true;
       saveFuelingPlan();
       notify('fueling:updated');
+      return moved;
     },
 
     /**

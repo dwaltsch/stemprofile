@@ -918,3 +918,174 @@ describe('Fueling: the plan matches what it promises', () => {
     }
   });
 });
+
+describe('Fueling: edits are never lost', () => {
+  const route = Array.from({ length: 1201 }, (_, i) => ({ lat: 45 + (i * 50) / 111195, lon: 6, ele: 200 })); // 60 km, flat
+  const load = () => {
+    const s = createStore();
+    s.setTrack({ title: 'Edits', coords: route });
+    return s;
+  };
+  const km = s => s.getState().fueling.items.map(it => it.distM / 1000);
+  /** Runs fn with a working localStorage. */
+  const withStorage = async fn => {
+    const prev = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const data = new Map();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      writable: true,
+      value: {
+        getItem: k => data.get(k) ?? null,
+        setItem: (k, v) => data.set(k, String(v)),
+        removeItem: k => data.delete(k),
+        key: i => [...data.keys()][i] ?? null,
+        get length() { return data.size; }
+      }
+    });
+    try {
+      await fn();
+    } finally {
+      if (prev) Object.defineProperty(globalThis, 'localStorage', prev); else delete globalThis.localStorage;
+    }
+  };
+  /** Replaces the plan with gels at these kilometres; returns their names in order. */
+  const setGels = (s, kms) => {
+    for (const it of [...s.getState().fueling.items]) s.removeFuelItem(it.id);
+    kms.forEach((d, i) => s.addFuelItem({ distM: d * 1000, type: 'gel', name: `G${i + 1}` }));
+  };
+  const names = s => s.getState().fueling.items.map(it => it.name).join(' ');
+
+  it('a dragged cue moves on the route, and keeps its place after a reload', () => withStorage(() => {
+    const s = load();
+    setGels(s, [10, 20, 30, 40]);
+    const moved = s.reorderFuelItems(0, 2); // first cue dropped between 30 and 40 km
+    assert.equal(names(s), 'G2 G3 G1 G4');
+    assert.deepEqual(km(s), [20, 30, 35, 40]);
+    assert.equal(moved.timeSec, (35 / 25) * 3600, 'its time follows');
+
+    s.reorderFuelItems(3, 0); // to the start: halfway between 0 and 20 km
+    assert.deepEqual(km(s), [10, 20, 30, 35]);
+    s.reorderFuelItems(0, 3); // to the end: halfway between 35 km and the finish at 60 km
+    assert.ok(Math.abs(km(s)[3] - 47.5) < 0.01, `${km(s)}`);
+    assert.equal(names(s), 'G2 G3 G1 G4');
+
+    const reloaded = load();
+    assert.equal(names(reloaded), names(s));
+    assert.deepEqual(km(reloaded), km(s));
+
+    s.undo();
+    assert.deepEqual(km(s), [10, 20, 30, 35]);
+  }));
+
+  it('a cue moved past the finish stays at the finish, also after a reload', () => withStorage(() => {
+    const s = load();
+    setGels(s, [10, 20]);
+    const last = s.getState().fueling.items[1];
+    s.updateFuelItem(last.id, { distM: 500000 });
+    const added = s.addFuelItem({ distM: 90000, type: 'gel', name: 'G3' });
+    for (const it of [last, added]) assert.ok(Math.abs(it.distM - 60000) <= 10, `${it.distM} m`);
+    const reloaded = load();
+    assert.equal(names(reloaded), 'G1 G2 G3');
+  }));
+
+  it('a cleared plan stays cleared after a reload and in a link', () => withStorage(async () => {
+    const { serializeBinaryState, deserializeBinaryState } = await import('../js/share.js');
+    const s = load();
+    assert.ok(s.getState().fueling.items.length > 0);
+    setGels(s, []);
+    assert.deepEqual(load().getState().fueling.items, []);
+
+    const receiver = createStore();
+    receiver.loadPayload(deserializeBinaryState(serializeBinaryState(s.getState())));
+    assert.deepEqual(receiver.getState().fueling.items, []);
+
+    s.regenerateFuelPlan();
+    assert.ok(load().getState().fueling.items.length > 0, 'Auto brings a plan back');
+  }));
+
+  it('a broken saved plan is still replaced by a fresh one', () => withStorage(() => {
+    load();
+    const key = [...Array(localStorage.length).keys()].map(i => localStorage.key(i)).find(k => k.includes('_route_'));
+    localStorage.setItem(key, JSON.stringify({ customized: true, items: [{ distM: 'x' }, null] }));
+    assert.ok(load().getState().fueling.items.length > 0);
+  }));
+
+  describe('cue cards', () => {
+    /** The fuel panel on a stub DOM, with helpers that fire events the way a browser does. */
+    const openPanel = async s => {
+      const { installStubDocument } = await import('./helpers/stub-document.js');
+      const { initFuelingPanel, renderFuelingPanel } = await import('../js/ui/fueling-panel.js');
+      const dom = installStubDocument();
+      initFuelingPanel(s);
+      s.subscribe(() => renderFuelingPanel(s));
+      renderFuelingPanel(s);
+      const list = document.getElementById('fuel-list');
+      const fire = (type, target) => (list.listeners[type] || []).forEach(fn => fn({ target, key: '', preventDefault() {}, stopPropagation() {} }));
+      const control = (tag, action, id, value, shown = value) => {
+        const el = {
+          dataset: { action, id },
+          value,
+          defaultValue: shown,
+          matches: sel => sel.split(',').some(part => part.trim().startsWith(tag)),
+          closest: sel => (el.matches(sel) ? el : null)
+        };
+        return el;
+      };
+      return { dom, list, fire, control, settle: () => new Promise(resolve => setTimeout(resolve, 5)) };
+    };
+
+    it('a click on delete right after editing another field works', async () => {
+      const s = load();
+      setGels(s, [10, 20, 30]);
+      const [first, second] = s.getState().fueling.items;
+      const { dom, list, fire, control, settle } = await openPanel(s);
+      try {
+        const cards = list.innerHTML;
+        const deleteBtn = control('button', 'delete', second.id);
+        // Browser order: press on delete, the edited field commits, release, click
+        fire('pointerdown', deleteBtn);
+        const grams = control('input', 'edit-carbs', first.id, '55', '25');
+        fire('change', grams);
+        fire('focusout', grams);
+        await settle();
+        assert.equal(s.getState().fueling.items[0].carbsG, 55, 'the edit is saved at once');
+        assert.equal(list.innerHTML, cards, 'the pressed button must still exist');
+        dom.dispatchWindow('pointerup', {});
+        fire('click', deleteBtn);
+        await settle();
+        assert.equal(names(s), 'G1 G3');
+        assert.ok(!list.innerHTML.includes(second.id), 'cards are up to date afterwards');
+        assert.ok(list.innerHTML.includes('value="55"'));
+      } finally {
+        dom.restore();
+      }
+    });
+
+    it('cards re-render only after focus has moved on, so Tab keeps working', async () => {
+      const s = load();
+      setGels(s, [10, 20]);
+      const { dom, list, fire, control, settle } = await openPanel(s);
+      try {
+        const cards = list.innerHTML;
+        fire('change', control('input', 'edit-carbs', s.getState().fueling.items[0].id, '55', '25'));
+        assert.equal(list.innerHTML, cards, 'unchanged while the field loses focus');
+        await settle();
+        assert.ok(list.innerHTML.includes('value="55"'));
+      } finally {
+        dom.restore();
+      }
+    });
+
+    it('leaving a distance field untouched does not round the cue', async () => {
+      const s = load();
+      setGels(s, [11.823]);
+      const { dom, fire, control } = await openPanel(s);
+      try {
+        fire('focusout', control('input', 'edit-dist', s.getState().fueling.items[0].id, '11.8'));
+        assert.equal(s.getState().fueling.items[0].distM, 11823);
+      } finally {
+        dom.restore();
+      }
+    });
+  });
+});

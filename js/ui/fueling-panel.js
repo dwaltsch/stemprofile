@@ -14,8 +14,9 @@
  */
 
 import { DEFAULT_FUEL_PRODUCT_DEFAULTS, FUEL_PRESETS, findNearestSafeWindow } from '../fueling.js';
-import { getUnitFactors } from '../units.js';
+import { formatDistance, getUnitFactors } from '../units.js';
 import { showToast } from './toast.js';
+import { holdCards, releaseCards } from './fueling/list.js';
 
 export { renderFuelingPanel } from './fueling/list.js';
 
@@ -168,10 +169,15 @@ export function initFuelingPanel(store) {
       }
     });
     listEl.addEventListener('pointerdown', e => {
-      if (e.target.closest('input, button, select, textarea')) {
-        e.stopPropagation();
-      }
+      const control = e.target.closest('input, button, select, textarea');
+      if (!control) return;
+      e.stopPropagation();
+      holdCards('pointer');
+      if (control.matches('select')) holdCards('menu');
     });
+    window.addEventListener('pointerup', () => releaseCards('pointer'), true);
+    window.addEventListener('pointercancel', () => releaseCards('pointer'), true);
+    window.addEventListener('blur', () => releaseCards('pointer')); // not capturing: only the window itself
 
     listEl.addEventListener('click', e => {
       const btn = e.target.closest('button');
@@ -202,13 +208,17 @@ export function initFuelingPanel(store) {
       const state = store.getState();
       const currentItem = (state.fueling?.items || []).find(it => it.id === id);
       if (!currentItem) return;
+      // Untouched fields show rounded values; committing those would move the cue
+      if (input.value === input.defaultValue) return;
 
       if (action === 'edit-dist') {
-        const { dFactor } = getUnitFactors(state.settings.units);
+        const { units } = state.settings;
         const val = Math.max(0, parseFloat(input.value) || 0);
-        const distM = Math.round(val / dFactor);
+        const wantedM = Math.round(val / getUnitFactors(units).dFactor);
+        const distM = state.stats ? Math.min(wantedM, Math.floor(state.stats.totalDist)) : wantedM;
         if (distM !== currentItem.distM) {
           store.updateFuelItem(id, { distM });
+          if (distM < wantedM) showToast(`The route ends at ${formatDistance(distM, units)}, so the cue is at the finish`, 'info');
         }
       } else if (action === 'edit-carbs') {
         const val = Math.max(0, parseInt(input.value, 10) || 0);
@@ -224,7 +234,11 @@ export function initFuelingPanel(store) {
     };
 
     listEl.addEventListener('change', e => {
+      holdCards('change');
+      releaseCards('change');
       if (e.target.matches('select[data-action="edit-type"]')) {
+        releaseCards('menu');
+        releaseCards('pointer'); // a native menu may swallow the pointerup
         const select = e.target;
         const id = select.dataset.id;
         const newType = select.value;
@@ -292,6 +306,7 @@ export function initFuelingPanel(store) {
     });
 
     listEl.addEventListener('focusout', e => {
+      if (e.target.matches('select')) releaseCards('menu');
       if (e.target.matches('input[data-action]')) {
         commitInput(e.target);
       }

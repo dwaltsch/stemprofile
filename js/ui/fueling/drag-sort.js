@@ -1,10 +1,11 @@
 /**
- * Drag-and-drop reordering of fuel item cards (re-times items to the drop position).
+ * Drag-and-drop reordering of fuel item cards: a dropped cue moves on the route, between its new neighbours.
  *
  * @module ui/fueling/drag-sort
  */
 
 import { showToast } from '../toast.js';
+import { formatDistance } from '../../units.js';
 
 /**
  * Binds drag-and-drop reordering listeners to the items list via handle.
@@ -53,8 +54,8 @@ export function bindDragAndDrop(store, listEl) {
       card.classList.remove('drag-over');
       const targetIndex = parseInt(card.dataset.index, 10);
       if (draggedIndex !== null && !isNaN(targetIndex) && draggedIndex !== targetIndex) {
-        store.reorderFuelItems(draggedIndex, targetIndex);
-        showToast('Fuel cues reordered', 'info');
+        const moved = store.reorderFuelItems(draggedIndex, targetIndex);
+        if (moved) showToast(`Moved ${moved.name} to ${formatDistance(moved.distM, store.getState().settings.units)}`, 'info');
       }
       draggedIndex = null;
     });
