@@ -6,6 +6,8 @@
  * Message and field numbers come from Garmin's FIT profile (Profile.xlsx in the FIT SDK).
  */
 
+import { fillElevationGaps } from '../units.js';
+
 /** Global message numbers. */
 const MSG_RECORD = 20;
 const MSG_COURSE = 31;
@@ -263,11 +265,7 @@ export function parseFIT(buffer, fileName = '') {
             // Convert semicircles to decimal degrees
             const lat = latSint * (180 / 2147483648);
             const lon = lonSint * (180 / 2147483648);
-            const ele = !isNaN(altMeters)
-              ? altMeters
-              : (coords.length > 0 ? coords[coords.length - 1].ele : 0);
-
-            coords.push({ lat, lon, ele });
+            coords.push({ lat, lon, ele: altMeters });
           }
         } else if (def.globalMsgNum === MSG_COURSE_POINT) { // Course Point Message
           let fOffset = cur;
@@ -316,6 +314,8 @@ export function parseFIT(buffer, fileName = '') {
   if (coords.length < 2) {
     throw new Error('FIT file must contain at least 2 valid coordinates with GPS positions.');
   }
+
+  fillElevationGaps(coords);
 
   const cleanFallback = fileName ? fileName.replace(/\.[^.]+$/i, '') : '';
   return {

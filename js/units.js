@@ -114,6 +114,28 @@ export function formatGrade(gradePct, decimals = 1, prefix = '') {
 /** Plausible elevation range on Earth in meters (Dead Sea shore to above Everest). */
 export const ELEVATION_RANGE_M = [-500, 9000];
 
+const isPlausibleEle = e => Number.isFinite(e) && e >= ELEVATION_RANGE_M[0] && e <= ELEVATION_RANGE_M[1];
+
+/**
+ * Fills missing or implausible elevations in place from the nearest known one:
+ * the previous point's, or the first known one for a gap at the start (never
+ * 0 m, which would add a climb the route doesn't have). With no known
+ * elevation at all, 0 is used.
+ *
+ * @template {{ ele: number }} T
+ * @param {T[]} coords - Coordinates; a missing elevation is NaN
+ * @returns {T[]} The same array
+ */
+export function fillElevationGaps(coords) {
+  const firstKnown = coords.find(p => isPlausibleEle(p.ele));
+  let lastEle = firstKnown ? firstKnown.ele : 0;
+  for (const p of coords) {
+    if (isPlausibleEle(p.ele)) lastEle = p.ele;
+    else p.ele = lastEle;
+  }
+  return coords;
+}
+
 /**
  * Standardizes coordinate input into uniform {lat, lon, ele} objects.
  * Handles array tuples [lat, lon, ele], objects {lat, lon, ele}, or synthetic distance coords {dist, ele}.
@@ -122,9 +144,7 @@ export const ELEVATION_RANGE_M = [-500, 9000];
  * - entries that are not arrays / objects (null, strings, ...) are skipped
  * - points with non-finite or out-of-range latitude / longitude (or a negative
  *   / non-finite synthetic distance) are dropped
- * - non-finite or physically implausible elevations are filled from the nearest
- *   valid elevation (previous one, or the first valid one for a leading gap);
- *   with no valid elevation at all, 0 is used
+ * - non-finite or physically implausible elevations are filled (see fillElevationGaps)
  *
  * @param {Array<Object|Array<number>>} rawCoords - Raw coordinates in any supported format
  * @returns {NormalizedCoordinate[]} Normalized coordinates
@@ -132,8 +152,6 @@ export const ELEVATION_RANGE_M = [-500, 9000];
 export function normalizeCoordinates(rawCoords) {
   if (!rawCoords || !Array.isArray(rawCoords)) return [];
 
-  const [minEle, maxEle] = ELEVATION_RANGE_M;
-  const validEle = e => Number.isFinite(e) && e >= minEle && e <= maxEle;
   const out = [];
 
   for (const c of rawCoords) {
@@ -162,14 +180,7 @@ export function normalizeCoordinates(rawCoords) {
     out.push(pt);
   }
 
-  // Fill missing / implausible elevations from neighbours
-  const firstValid = out.find(p => validEle(p.ele));
-  let lastEle = firstValid ? firstValid.ele : 0;
-  for (const p of out) {
-    if (validEle(p.ele)) lastEle = p.ele;
-    else p.ele = lastEle;
-  }
-  return out;
+  return fillElevationGaps(out);
 }
 
 /**

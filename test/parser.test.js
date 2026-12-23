@@ -660,6 +660,44 @@ describe('Parser Module: Modular Registry & Dispatcher', () => {
   });
 });
 
+describe('Parser Module: Elevation gaps', () => {
+  // 10 km at a constant 1000 m. The device had no altitude for the first five
+  // points and lost it once on the way: that is still a flat road.
+  const N = 201;
+  const missing = i => i < 5 || i === 100;
+  const lat = i => 47 + i * 0.00045;
+  const files = {
+    'GPX without <ele>': () => parseGPX(`<gpx version="1.1"><trk><trkseg>${Array.from({ length: N }, (_, i) =>
+      `<trkpt lat="${lat(i)}" lon="15">${missing(i) ? '' : '<ele>1000</ele>'}</trkpt>`).join('')}</trkseg></trk></gpx>`),
+    'GPX with empty <ele>': () => parseGPX(`<gpx version="1.1"><trk><trkseg>${Array.from({ length: N }, (_, i) =>
+      `<trkpt lat="${lat(i)}" lon="15"><ele>${missing(i) ? '' : 1000}</ele></trkpt>`).join('')}</trkseg></trk></gpx>`),
+    TCX: () => parseTCX(`<TrainingCenterDatabase><Courses><Course><Track>${Array.from({ length: N }, (_, i) =>
+      `<Trackpoint><Position><LatitudeDegrees>${lat(i)}</LatitudeDegrees><LongitudeDegrees>15</LongitudeDegrees></Position>` +
+      `${missing(i) ? '' : '<AltitudeMeters>1000</AltitudeMeters>'}</Trackpoint>`).join('')}</Track></Course></Courses></TrainingCenterDatabase>`),
+    FIT: () => parseFIT(createTestFit({
+      records: Array.from({ length: N }, (_, i) => ({ lat: lat(i), lon: 15, ele: missing(i) ? null : 1000 }))
+    }))
+  };
+
+  for (const [name, parse] of Object.entries(files)) {
+    it(`a gap at the start takes the first known elevation and adds no climb: ${name}`, () => {
+      const { coords } = parse();
+      assert.equal(coords.length, N, 'points without elevation are kept');
+      assert.ok(coords.every(c => c.ele === 1000), `elevations: ${[...new Set(coords.map(c => c.ele))]}`);
+
+      const s = createStore();
+      s.setTrack({ title: 'Flat', coords });
+      assert.equal(Math.round(s.getState().stats.elevGain), 0);
+      assert.deepEqual(s.getState().climbs, []);
+    });
+  }
+
+  it('a file with no elevation at all stays flat at 0 m', () => {
+    const { coords } = parseGPX('<gpx version="1.1"><trk><trkseg><trkpt lat="47" lon="15"/><trkpt lat="47.01" lon="15"/></trkseg></trk></gpx>');
+    assert.deepEqual(coords.map(c => c.ele), [0, 0]);
+  });
+});
+
 describe('Parser Module: FIT Ingestion', () => {
   // Written by Garmin's own encoder (npm @garmin/fitsdk 21.223.0), not by helpers/fit-builder.js:
   // the helper and the parser can share a wrong field number, this file can't.

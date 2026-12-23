@@ -5,6 +5,7 @@
  */
 
 import { findElementsByLocalNames, getFirstElementText, parseDecimal, assertNoDoctype } from './xml-utils.js';
+import { fillElevationGaps } from '../units.js';
 
 /**
  * Parses raw TCX XML string into structured coordinates and waypoints.
@@ -12,7 +13,7 @@ import { findElementsByLocalNames, getFirstElementText, parseDecimal, assertNoDo
  * Supports Courses (`<Courses><Course>`) and Activities (`<Activities><Activity>`),
  * extracting `<Trackpoint>` nodes (with nested `<Position>` and `<AltitudeMeters>`)
  * and `<CoursePoint>` waypoints (names, types, coordinates, and notes).
- * Handles missing elevation gracefully by forward-filling previous known elevation.
+ * Missing elevations are filled from the nearest known one.
  *
  * @param {string} xmlText - Raw TCX XML content string
  * @returns {GpxParseResult} Parsed route metadata, coordinate array, and waypoints
@@ -67,15 +68,11 @@ export function parseTCX(xmlText) {
     if (isNaN(lat) || isNaN(lon)) continue;
 
     const eleStr = getFirstElementText(node, "altitudemeters");
-    const parsedEle = eleStr ? parseDecimal(eleStr) : NaN;
-
-    // Forward-fill elevation if specific point is missing or invalid
-    const ele = !isNaN(parsedEle)
-      ? parsedEle
-      : (coords.length > 0 ? coords[coords.length - 1].ele : 0);
+    const ele = eleStr ? parseDecimal(eleStr) : NaN;
 
     coords.push({ lat, lon, ele });
   }
+  fillElevationGaps(coords);
 
   if (coords.length < 2) {
     throw new Error("TCX file must contain at least 2 valid coordinates with GPS positions.");

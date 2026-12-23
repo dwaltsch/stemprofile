@@ -5,12 +5,13 @@
  */
 
 import { findChildText, findElementsByLocalNames, getAttr, parseDecimal, assertNoDoctype } from './xml-utils.js';
+import { fillElevationGaps } from '../units.js';
 
 /**
  * Parses raw GPX XML string into structured coordinates and waypoints.
  *
  * Supports tracks (`<trkpt>`), routes (`<rtept>`), and standalone waypoints (`<wpt>`).
- * Handles missing elevation gracefully by forward-filling previous known elevation.
+ * Missing elevations are filled from the nearest known one.
  *
  * @param {string} xmlText - Raw GPX XML content string
  * @returns {GpxParseResult} Parsed route metadata, coordinate array, and waypoints
@@ -63,15 +64,13 @@ export function parseGPX(xmlText) {
     const lon = parseDecimal(getAttr(node, "lon"));
     const eleNodes = findElementsByLocalNames(node, "ele");
 
-    // Forward-fill elevation if specific point is missing <ele> tag
-    const ele = eleNodes.length > 0 
-      ? parseDecimal(eleNodes[0].textContent) 
-      : (coords.length > 0 ? coords[coords.length - 1].ele : 0);
+    const ele = eleNodes.length > 0 ? parseDecimal(eleNodes[0].textContent) : NaN;
 
-    if (!isNaN(lat) && !isNaN(lon) && !isNaN(ele)) {
+    if (!isNaN(lat) && !isNaN(lon)) {
       coords.push({ lat, lon, ele });
     }
   }
+  fillElevationGaps(coords);
 
   if (coords.length < 2) {
     throw new Error("GPX file must contain at least 2 valid coordinates.");
