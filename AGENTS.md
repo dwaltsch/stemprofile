@@ -31,7 +31,7 @@ These rules apply unconditionally across this repository.
 - **Zero External Dependencies:** Tests use Node's native `node:test` and `node:assert` standard library modules. Do NOT install heavy third-party testing frameworks or build tools (Jest, Vitest, Webpack, etc.) to keep the project 100% dependency-free and future-proof.
 - **Core Test Coverage:**
   - `test/signal.test.js`: Geodesy (Haversine), distance-domain smoothing / gradients / hysteresis gain (same results at any point spacing), spatial discretization, UCI climb categorization.
-  - `test/share.test.js`: Extrema/summit downsampling, packed binary (v4) serialization, URL hash round-trips and fuel plans in links.
+  - `test/share.test.js`: Extrema/summit downsampling, packed binary (v5) serialization, URL hash round-trips, the receiver seeing the same route, and fuel plans in links.
   - `test/parser.test.js`: GPX XML ingestion, elevation forward-filling, waypoint classification.
   - `test/renderer.test.js`: Physical dimension scaling, color themes, SVG markup structure.
   - `test/escape.test.js`: Markup escaping and shared-link payload sanitization (untrusted input).

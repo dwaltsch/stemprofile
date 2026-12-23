@@ -1,15 +1,15 @@
 /**
- * Ultra-Compact Binary Sharing & Compression Engine for GitHub Pages
+ * Compact Binary Sharing & Compression Engine for GitHub Pages
  *
  * Enables instant URL-based route profile sharing without any backend database.
  * Encodes:
- * 1. Adaptive curvature & peak-preserved elevation profile curve (Version 3 Binary Protocol)
+ * 1. The elevation profile, reduced to the points that keep it within half a metre (up to 600)
  * 2. Route title and visual layout settings (dimensions, blocks, theme, units)
  * 3. Race cues & waypoints (feed, sprints, summits, checkpoints)
  * 4. Hidden climb label preferences
  *
  * Compresses data using native browser `CompressionStream('deflate-raw')` / `CompressionStream('gzip')`
- * and encodes as Base64URL for ultra-short ~120-250 character share links.
+ * and encodes as Base64URL for share links of roughly 1,000 to 2,000 characters (more for ultra-distance routes).
  *
  * @module share
  */
@@ -25,7 +25,7 @@ export * from './share/compression.js';
 export * from './share/payload.js';
 
 /**
- * Serializes active application state into an ultra-compact shareable URL hash.
+ * Serializes active application state into a compact shareable URL hash.
  *
  * @param {Object} appState - Global application state
  * @returns {Promise<string>} Full hash string starting with '#stage='

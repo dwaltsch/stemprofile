@@ -1,10 +1,10 @@
 /**
- * Share payload decoding: bounded decompression, protocol (v4) detection and untrusted-input sanitization.
+ * Share payload decoding: bounded decompression, protocol (v5) detection and untrusted-input sanitization.
  *
  * @module share/payload
  */
 
-import { DEFAULT_SETTINGS, THEME_NAMES, WPT_TYPE_NAMES, clampSettings, SHARE_PROTOCOL_VERSION } from './constants.js';
+import { DEFAULT_SETTINGS, SETTING_LIMITS, THEME_NAMES, WPT_TYPE_NAMES, clampSettings, SHARE_PROTOCOL_VERSION } from './constants.js';
 import { base64UrlToUint8 } from './compression.js';
 import { sanitizeManualClimbs } from '../signal/climbs.js';
 import { deserializeBinaryState } from './binary.js';
@@ -100,7 +100,7 @@ const UNIT_NAMES = ['metric', 'imperial'];
  * input, so only known settings keys with the expected types survive, and
  * waypoint ids/types are constrained to values safe for markup and lookups.
  *
- * @param {Object} payload - Decoded payload { title, coords, settings, waypoints }
+ * @param {Object} payload - Decoded payload { title, coords, bakedSmoothing, settings, waypoints, fueling }
  * @returns {Object|null} Sanitized payload, or null when unusable
  */
 export function sanitizePayload(payload) {
@@ -145,6 +145,7 @@ export function sanitizePayload(payload) {
   return {
     title: typeof payload.title === 'string' ? payload.title.slice(0, 120) : undefined,
     coords: thinEvenly(payload.coords, MAX_SHARED_POINTS),
+    bakedSmoothing: Number.isFinite(payload.bakedSmoothing) ? Math.min(SETTING_LIMITS.smoothingWindow[1], Math.max(0, payload.bakedSmoothing)) : 0,
     settings,
     waypoints,
     // Validated against the route length in the store (fueling/sanitize.js)

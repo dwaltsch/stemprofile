@@ -5,7 +5,7 @@
  */
 
 /** First byte of every share payload. Links in any other format are rejected (no back-compat). */
-export const SHARE_PROTOCOL_VERSION = 4;
+export const SHARE_PROTOCOL_VERSION = 5;
 
 /**
  * Standard default settings dictionary used to prune redundant keys during serialization.

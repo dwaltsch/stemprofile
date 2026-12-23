@@ -2,7 +2,7 @@
  * Share & Compression Test Suite
  *
  * Tests 3D polyline delta encoding, coordinate downsampling,
- * adaptive profile curve simplification, packed binary protocol (v4),
+ * adaptive profile curve simplification, packed binary protocol (v5),
  * and ultra-short URL hash serialization.
  */
 
@@ -53,7 +53,7 @@ describe('Share Module: Adaptive Profile Curve Simplification', () => {
   });
 });
 
-describe('Share Module: Binary Protocol (Version 4)', () => {
+describe('Share Module: Binary Protocol (Version 5)', () => {
   it('serializes and deserializes full state with settings, climbs, and waypoints', () => {
     const state = {
       title: 'Queen Stage 19 - Galibier',
@@ -78,7 +78,7 @@ describe('Share Module: Binary Protocol (Version 4)', () => {
 
     const binary = serializeBinaryState(state);
     assert.ok(binary instanceof Uint8Array);
-    assert.equal(binary[0], 4); // Protocol v4
+    assert.equal(binary[0], 5); // Protocol v5
 
     const restored = deserializeBinaryState(binary);
     assert.ok(restored !== null);
@@ -95,11 +95,11 @@ describe('Share Module: Binary Protocol (Version 4)', () => {
     // Null, empty, or too short buffer
     assert.equal(deserializeBinaryState(null), null);
     assert.equal(deserializeBinaryState(new Uint8Array(0)), null);
-    assert.equal(deserializeBinaryState(new Uint8Array([4, 1, 2])), null);
+    assert.equal(deserializeBinaryState(new Uint8Array([5, 1, 2])), null);
     assert.equal(deserializeBinaryState(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8])), null); // wrong magic version
 
     // Truncated title length header claiming 100 bytes when only 5 exist
-    const corruptedTitle = new Uint8Array([4, 100, 65, 66, 67, 68]);
+    const corruptedTitle = new Uint8Array([5, 100, 65, 66, 67, 68, 69, 70]);
     assert.equal(deserializeBinaryState(corruptedTitle), null);
 
     // Truncated point count
@@ -251,5 +251,113 @@ describe('Share Module: Fuel Plan in Links', () => {
     assert.ok(restored, 'link still decodes');
     assert.ok(restored.title.startsWith('Étape ⛰'));
     assert.ok(!restored.title.includes('�'), 'no broken UTF-8 sequence');
+  });
+});
+
+describe('Share Module: the receiver sees the same route', () => {
+  const STEP_M = 25;
+  const route = (km, ele) => Array.from({ length: Math.round(km * 1000 / STEP_M) + 1 }, (_, i) => ({ lat: 40 + i * STEP_M / 111195, lon: 10, ele: ele(i * STEP_M) }));
+  const hilly = d => 600 + 500 * Math.sin(d / 9000) + 180 * Math.sin(d / 2300) + 60 * Math.sin(d / 700);
+  const load = (coords, settings) => {
+    const s = createStore();
+    s.setTrack({ title: 'Sender', coords });
+    if (settings) s.updateSettings(settings);
+    return s;
+  };
+  const open = async sender => {
+    const receiver = createStore();
+    assert.equal(receiver.loadPayload(await deserializeHashToState(await serializeStateToHash(sender.getState()))), true);
+    return receiver;
+  };
+  const near = (actual, expected, tolerance, what) => assert.ok(Math.abs(actual - expected) <= tolerance, `${what}: ${actual} instead of ${expected}`);
+  const assertSameRoute = (receiver, sender) => {
+    const a = sender.getState();
+    const b = receiver.getState();
+    near(b.stats.totalDist, a.stats.totalDist, 1, 'distance');
+    near(b.stats.elevGain, a.stats.elevGain, a.stats.elevGain * 0.01, 'climbing');
+    near(b.stats.elevLoss, a.stats.elevLoss, a.stats.elevLoss * 0.01, 'descending');
+    near(b.stats.maxEle, a.stats.maxEle, 1, 'highest point');
+    near(b.stats.minEle, a.stats.minEle, 1, 'lowest point');
+    near(b.stats.maxGrade, a.stats.maxGrade, 1, 'steepest pitch');
+    assert.deepEqual(b.climbs.map(c => c.category), a.climbs.map(c => c.category), 'the same climbs');
+    a.climbs.forEach((c, i) => {
+      near(b.climbs[i].summitKm, c.summitKm, 0.1, `summit of climb ${i + 1}`);
+      near(b.climbs[i].gainM, c.gainM, 3, `gain of climb ${i + 1}`);
+    });
+    assert.equal(b.blocks.length, a.blocks.length);
+  };
+
+  for (const km of [30, 120, 200]) {
+    it(`hilly ${km} km`, async () => {
+      const sender = load(route(km, hilly));
+      assert.ok(sender.getState().climbs.length >= 3, 'the route has climbs to compare');
+      assertSameRoute(await open(sender), sender);
+    });
+  }
+
+  it('the built-in example', async () => {
+    await import('./helpers/dom-shim.js');
+    const { parseGPX } = await import('../js/parser.js');
+    const { buildExampleGpx } = await import('../js/example-route.js');
+    const sender = load(parseGPX(buildExampleGpx()).coords);
+    assertSameRoute(await open(sender), sender);
+  });
+
+  it('with other smoothing settings, and when the receiver smooths further', async () => {
+    for (const smoothingWindow of [1, 3, 15, 21]) {
+      const sender = load(route(60, hilly), { smoothingWindow });
+      assertSameRoute(await open(sender), sender);
+    }
+    const sender = load(route(60, hilly));
+    const receiver = await open(sender);
+    sender.updateSettings({ smoothingWindow: 20 });
+    receiver.updateSettings({ smoothingWindow: 20 });
+    assertSameRoute(receiver, sender);
+  });
+
+  it('after being passed on several times', async () => {
+    const sender = load(route(120, hilly));
+    let last = sender;
+    for (let i = 0; i < 4; i++) last = await open(last);
+    assertSameRoute(last, sender);
+  });
+
+  it('a file opened after a link is smoothed as usual', async () => {
+    const sender = load(route(60, hilly));
+    const receiver = await open(sender);
+    receiver.setTrack({ title: 'File', coords: route(60, hilly) });
+    assert.equal(receiver.getState().stats.elevGain, sender.getState().stats.elevGain);
+  });
+
+  it('a 1,200 km route keeps its cues, fuel items and climbs in place', async () => {
+    const coords = route(1200, d => 600 + 400 * Math.sin(d / 20000));
+    const at = km => coords[km * 1000 / STEP_M];
+    const sender = createStore();
+    sender.setTrack({ title: 'Ultra', coords, rawWaypoints: [300, 900, 1100].map(km => ({ lat: at(km).lat, lon: at(km).lon, name: `CP ${km}` })) });
+    const kms = s => s.getState().waypoints.map(w => w.distM / 1000);
+    assert.equal(kms(sender).length, 3);
+    const gel = sender.addFuelItem({ distM: 1150000, type: 'gel', name: 'Last push' });
+
+    const receiver = await open(sender);
+    assertSameRoute(receiver, sender);
+    [300, 900, 1100].forEach((km, i) => near(kms(receiver)[i], km, 0.1, `CP ${km}`));
+    near(receiver.getState().fueling.items.find(it => it.name === 'Last push').distM, gel.distM, 10, 'fuel item');
+  });
+
+  it('a cue exactly at the finish survives', async () => {
+    // Ends at 29,987 m, which a link's 10 m steps would round to a place past the finish
+    const sender = load([...route(29.975, hilly), { lat: 40 + 29987.5 / 111195, lon: 10, ele: hilly(29987.5) }]);
+    sender.addFuelItem({ distM: 1e6, type: 'bar', name: 'Finish bar' });
+    const receiver = await open(sender);
+    const bar = receiver.getState().fueling.items.find(it => it.name === 'Finish bar');
+    assert.ok(bar, 'still in the plan');
+    near(bar.distM, 29987, 2, 'finish');
+    assert.ok(bar.distM <= receiver.getState().stats.totalDist);
+  });
+
+  it('links stay short enough to send', async () => {
+    const length = async km => (await serializeStateToHash(load(route(km, hilly)).getState())).length;
+    assert.ok(await length(120) < 2000, 'under the 2,000 characters many chat apps allow');
+    assert.ok(await length(1200) < 5000);
   });
 });

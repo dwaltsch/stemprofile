@@ -15,7 +15,7 @@ import { buildSpatialBlocks } from './signal/blocks.js';
 import { calcHaversine } from './signal/geo.js';
 import { despikeElevations } from './signal/despike.js';
 import { detectClimbs, applyManualClimbs } from './signal/climbs.js';
-import { smoothByDistance, smoothingWindowM, gradesByDistance, climbingTotals, maxSustainedAscent, GRADE_HALF_WINDOW_M, SUSTAINED_SPAN_M, SUSTAINED_MIN_SPAN_M } from './signal/smooth.js';
+import { smoothByDistance, remainingWindowM, gradesByDistance, climbingTotals, maxSustainedAscent, GRADE_HALF_WINDOW_M, SUSTAINED_SPAN_M, SUSTAINED_MIN_SPAN_M } from './signal/smooth.js';
 import { normalizeCoordinates } from './units.js';
 
 export * from './signal/geo.js';
@@ -99,11 +99,12 @@ export * from './signal/smooth.js';
  * @param {GpxCoordinate[]} coords - Raw GPS track coordinates
  * @param {number} [smoothingWindow=7] - Smoothing setting; the window is smoothingWindowM(setting) metres of route
  * @param {number} [blockSizeM=1000] - Roadbook block segment size in meters (0 for continuous)
- * @param {{ minGainM?: number, manualClimbs?: Array<[number, number]> }} [climbOptions] - Climb detection
- *   threshold and the rider's own climbs ([startM, summitM] pairs)
+ * @param {{ minGainM?: number, manualClimbs?: Array<[number, number]>, bakedSmoothing?: number }} [options] - Climb
+ *   detection threshold, the rider's own climbs ([startM, summitM] pairs), and the smoothing setting
+ *   already applied to the coordinates (profiles from share links)
  * @returns {{ points: ProfilePoint[], stats: RouteStats|null, climbs: DetectedClimb[], blocks: SpatialBlock[] }}
  */
-export function processTrackSignal(coords, smoothingWindow = 7, blockSizeM = 1000, climbOptions = {}) {
+export function processTrackSignal(coords, smoothingWindow = 7, blockSizeM = 1000, options = {}) {
   if (!coords || coords.length < 2) {
     return { points: [], stats: null, climbs: [], blocks: [] };
   }
@@ -130,7 +131,7 @@ export function processTrackSignal(coords, smoothingWindow = 7, blockSizeM = 100
   const cleanedEles = despikeElevations(normCoords, cumDistances);
 
   // 2. Distance-window moving average (eliminates barometric/GPS jitter whatever the point spacing)
-  const smoothedEles = smoothByDistance(cumDistances, cleanedEles, smoothingWindowM(smoothingWindow));
+  const smoothedEles = smoothByDistance(cumDistances, cleanedEles, remainingWindowM(smoothingWindow, options.bakedSmoothing));
 
   // 3. Point gradients over a fixed ~100 m baseline (shorter on very short tracks)
   const gradeHalfM = Math.min(GRADE_HALF_WINDOW_M, Math.max(2.5, runningDist / 8));
@@ -176,7 +177,7 @@ export function processTrackSignal(coords, smoothingWindow = 7, blockSizeM = 100
 
   // 6. Spatial Blocks & Climbs
   const blocks = buildSpatialBlocks(points, runningDist, blockSizeM);
-  const climbs = applyManualClimbs(points, detectClimbs(points, climbOptions.minGainM), climbOptions.manualClimbs);
+  const climbs = applyManualClimbs(points, detectClimbs(points, options.minGainM), options.manualClimbs);
 
   const stats = {
     totalDist: runningDist,

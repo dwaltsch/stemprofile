@@ -108,7 +108,7 @@ stemprofile/
 │   ├── export.js       # Export & print API
 │   ├── export/         # config.js · print-sheet.js · download.js (SVG / 300 DPI PNG)
 │   ├── share.js        # URL hash sharing API (serialize / deserialize / copy link)
-│   ├── share/          # constants.js · binary.js (protocol v4: profile, settings, climbs, cues, fuel plan) · payload.js · compression.js · simplify.js
+│   ├── share/          # constants.js · binary.js (protocol v5: profile, settings, climbs, cues, fuel plan) · payload.js · compression.js · simplify.js
 │   └── ui/             # Focused UI component controllers
 │       ├── workbench.js      # Center preview & elevation / fueling view-mode chrome
 │       ├── stats-strip.js    # Route stats, status pill & export button states

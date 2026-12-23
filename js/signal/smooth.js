@@ -32,6 +32,20 @@ export function smoothingWindowM(setting) {
 }
 
 /**
+ * Window that brings a profile already smoothed at `bakedSetting` up to `setting`: the
+ * spreads of successive averages add up like squares. 0 when it is smooth enough already.
+ *
+ * @param {number} setting - Wanted setting value
+ * @param {number} [bakedSetting=0] - Setting value already applied (0 for recorded elevations)
+ * @returns {number} Window length in metres
+ */
+export function remainingWindowM(setting, bakedSetting = 0) {
+  const wanted = smoothingWindowM(setting);
+  const baked = bakedSetting > 0 ? smoothingWindowM(bakedSetting) : 0;
+  return Math.sqrt(Math.max(0, wanted ** 2 - baked ** 2));
+}
+
+/**
  * Running integral of a piecewise-linear signal: I[i] = ∫ v(x) dx from dists[0] to dists[i].
  *
  * @param {ArrayLike<number>} dists - Non-decreasing distances

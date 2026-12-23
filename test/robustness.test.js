@@ -657,21 +657,46 @@ describe('Robustness: Fuzzer-Found Hangs (regressions)', () => {
     const source = createStore();
     source.setTrack({ title: '', coords: routeCoords });
     const valid = serializeBinaryState(source.getState());
-    // Layout: [4, titleLen=0, totalD(3), startE(2), nPts, then (deltaD, deltaE) zigzag varints...]
-    const nPts = valid[7];
-    let off = 8;
+    // Layout: [5, titleLen=0, totalD(3), then zigzag varints: nPts, (deltaD, deltaE) per point...]
+    let off = 5;
     const readVarint = () => { let r = 0, shift = 0, b; do { b = valid[off++]; r |= (b & 0x7f) << shift; shift += 7; } while (b & 0x80); return (r >>> 1) ^ -(r & 1); };
+    const nPts = readVarint();
     const deltas = [];
-    for (let i = 1; i < nPts; i++) deltas.push([readVarint(), readVarint()]);
+    for (let i = 0; i < nPts; i++) deltas.push([readVarint(), readVarint()]);
     const rest = valid.slice(off);
     const varint = n => { let v = ((n << 1) ^ (n >> 31)) >>> 0; const out = []; while (v >= 0x80) { out.push((v & 0x7f) | 0x80); v >>>= 7; } out.push(v); return out; };
-    const rebuild = ds => new Uint8Array([...valid.slice(0, 8), ...ds.flatMap(([d, e]) => [...varint(d), ...varint(e)]), ...rest]);
+    const rebuild = (ds, count = ds.length) => new Uint8Array([...valid.slice(0, 5), ...varint(count), ...ds.flatMap(([d, e]) => [...varint(d), ...varint(e)]), ...rest]);
 
     assert.ok(deserializeBinaryState(rebuild(deltas)), 'untampered profile still decodes');
     const backwards = deltas.map((d, i) => (i === 2 ? [-d[0], d[1]] : d));
     assert.equal(deserializeBinaryState(rebuild(backwards)), null, 'distance going backwards');
     const tooFar = deltas.map((d, i) => (i === 2 ? [0x3fffffff, d[1]] : d));
     assert.equal(deserializeBinaryState(rebuild(tooFar)), null, 'distance beyond the 3-byte field');
+    for (const count of [-1, 0, 1, 0x3fffffff]) {
+      assert.equal(deserializeBinaryState(rebuild(deltas, count)), null, `a profile of ${count} points`);
+    }
+    const flood = [...deltas, ...Array.from({ length: 5000 }, () => [0, 1])];
+    assert.equal(deserializeBinaryState(rebuild(flood)), null, 'more points than any real link has');
+  });
+
+  it('a link for the longest distance the format allows is rebuilt with bounded work', () => {
+    const points = [{ dist: 0, ele: 0 }, { dist: 16_777_000, ele: 100 }];
+    const payload = deserializeBinaryState(serializeBinaryState({ title: '', points, settings: {}, waypoints: [] }));
+    assert.ok(payload.coords.length <= MAX_SHARED_POINTS, `${payload.coords.length} points`);
+    assert.equal(createStore().loadPayload(payload), false, 'longer than any accepted route');
+  });
+
+  it('a crafted smoothing level or cue position in a link cannot break the route', () => {
+    const coords = Array.from({ length: 200 }, (_, i) => ({ dist: i * 50, ele: 300 + 50 * Math.sin(i / 10) }));
+    for (const bakedSmoothing of [NaN, Infinity, -5, 1e9, '7', null, {}]) {
+      const store = createStore();
+      const waypoints = [{ distM: 1e12, type: 'feed', label: 'far' }, { distM: -50, type: 'feed', label: 'before' }];
+      assert.equal(store.loadPayload({ ...rawPayload({ t: 'x', coords, s: {}, w: waypoints }), bakedSmoothing }), true);
+      const s = store.getState();
+      assert.ok(s.points.every(p => Number.isFinite(p.smoothEle) && Number.isFinite(p.grade)), `bakedSmoothing ${bakedSmoothing}`);
+      const svg = renderProfileSVG({ points: s.points, stats: s.stats, climbs: s.climbs, blocks: s.blocks, waypoints: s.waypoints, settings: s.settings });
+      assert.ok(!/NaN|Infinity/.test(typeof svg === 'string' ? svg : JSON.stringify(svg)));
+    }
   });
 
   it('rejects routes longer than MAX_ROUTE_KM', () => {
@@ -712,6 +737,14 @@ describe('Performance Budgets: Worst Case the Limits Allow', () => {
     const sheet = timed(() => generatePrintSheetMarkup(s));
     assert.ok(sheet.ms < 1500, `print sheet took ${sheet.ms} ms`);
     assert.ok(sheet.value.html.length < sheet.value.count * profileChars * 1.1 + 50000, 'no growth beyond copies x sticker');
+  });
+
+  it('builds and opens a share link within budget', () => {
+    const { value: link, ms } = timed(() => serializeBinaryState(store.getState()));
+    assert.ok(ms < 2000, `building the link took ${ms} ms`);
+    const opened = timed(() => createStore().loadPayload(deserializeBinaryState(link)));
+    assert.equal(opened.value, true);
+    assert.ok(opened.ms < 3000, `opening the link took ${opened.ms} ms`);
   });
 
   it('caps climb detail at MAX_DETAIL_CLIMBS cards within budget', () => {

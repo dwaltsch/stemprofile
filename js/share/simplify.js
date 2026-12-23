@@ -74,110 +74,67 @@ export function downsampleCoords(coords, targetPoints = 180) {
   });
 }
 
+/** Index of the value closest to `d` in a non-decreasing list. */
+function nearestIndex(sorted, d) {
+  let lo = 0;
+  let hi = sorted.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] <= d) lo = mid; else hi = mid;
+  }
+  return d - sorted[lo] <= sorted[hi] - d ? lo : hi;
+}
+
 /**
- * Simplifies a distance-elevation profile using Douglas-Peucker 2D polygon reduction
- * with strict summit, valley, start, and finish landmark preservation.
+ * Simplifies a distance-elevation profile to the points that matter most: starting from
+ * start, finish, lowest and highest point and any given landmarks, it keeps adding the
+ * point the straight lines between the chosen ones miss by most, until all are within
+ * epsilon or the budget is used up.
  *
  * @param {Array<{dist: number, ele?: number, smoothEle?: number}>} points - Track points
- * @param {number} [maxPoints=75] - Maximum point budget
+ * @param {number} [maxPoints=75] - Maximum point budget (at least 4)
  * @param {number} [epsilon=2.0] - Elevation tolerance in meters
+ * @param {number[]} [landmarksM=[]] - Distances to keep a point at, most important first (up to half the budget)
  * @returns {Array<[number, number]>} Simplified array of [distMeters, eleMeters]
  */
-export function simplifyProfileCurve(points, maxPoints = 75, epsilon = 2.0) {
-  if (!points || points.length <= 2) {
-    return (points || []).map(p => [
-      Math.round(p.dist || 0),
-      Math.round((p.ele !== undefined ? p.ele : (p.smoothEle || 0)) * 10) / 10
-    ]);
-  }
+export function simplifyProfileCurve(points, maxPoints = 75, epsilon = 2.0, landmarksM = []) {
+  const pts = points || [];
+  const dists = pts.map(p => p.dist || 0);
+  const eles = pts.map(p => (p.ele !== undefined ? p.ele : p.smoothEle) || 0);
+  const pick = i => [Math.round(dists[i]), Math.round(eles[i] * 10) / 10];
+  if (pts.length <= 2) return pts.map((_, i) => pick(i));
 
-  const N = points.length;
-  const critical = new Set([0, N - 1]);
   let minIdx = 0, maxIdx = 0;
-
-  for (let i = 1; i < N; i++) {
-    const e = points[i].ele !== undefined ? points[i].ele : (points[i].smoothEle || 0);
-    const minE = points[minIdx].ele !== undefined ? points[minIdx].ele : (points[minIdx].smoothEle || 0);
-    const maxE = points[maxIdx].ele !== undefined ? points[maxIdx].ele : (points[maxIdx].smoothEle || 0);
-    if (e < minE) minIdx = i;
-    if (e > maxE) maxIdx = i;
-  }
-  critical.add(minIdx);
-  critical.add(maxIdx);
-
-  // Identify prominent mountain summits (peaks with >= 15m prominence)
-  const windowSize = Math.max(2, Math.floor(N / 40));
-  for (let i = windowSize; i < N - windowSize; i += windowSize) {
-    let localPeakIdx = i;
-    for (let j = i - windowSize; j <= i + windowSize; j++) {
-      const eJ = points[j].ele !== undefined ? points[j].ele : (points[j].smoothEle || 0);
-      const eMax = points[localPeakIdx].ele !== undefined ? points[localPeakIdx].ele : (points[localPeakIdx].smoothEle || 0);
-      if (eJ > eMax) localPeakIdx = j;
-    }
-    const ePeak = points[localPeakIdx].ele !== undefined ? points[localPeakIdx].ele : (points[localPeakIdx].smoothEle || 0);
-    const eLeft = points[i - windowSize].ele !== undefined ? points[i - windowSize].ele : (points[i - windowSize].smoothEle || 0);
-    const eRight = points[i + windowSize].ele !== undefined ? points[i + windowSize].ele : (points[i + windowSize].smoothEle || 0);
-    if (ePeak - eLeft >= 15 && ePeak - eRight >= 15) {
-      critical.add(localPeakIdx);
-    }
+  for (let i = 1; i < eles.length; i++) {
+    if (eles[i] < eles[minIdx]) minIdx = i;
+    if (eles[i] > eles[maxIdx]) maxIdx = i;
   }
 
-  const sortedLandmarks = Array.from(critical).sort((a, b) => a - b);
-  const selectedSet = new Set(sortedLandmarks);
-
-  function rdpSegment(startIdx, endIdx, eps) {
-    if (endIdx - startIdx <= 1) return;
-    let maxD = 0;
-    let bestIdx = startIdx;
-
-    const x1 = points[startIdx].dist;
-    const y1 = points[startIdx].ele !== undefined ? points[startIdx].ele : (points[startIdx].smoothEle || 0);
-    const x2 = points[endIdx].dist;
-    const y2 = points[endIdx].ele !== undefined ? points[endIdx].ele : (points[endIdx].smoothEle || 0);
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const lineLen = Math.hypot(dx, dy);
-
-    for (let i = startIdx + 1; i < endIdx; i++) {
-      const px = points[i].dist;
-      const py = points[i].ele !== undefined ? points[i].ele : (points[i].smoothEle || 0);
-      let d = 0;
-      if (lineLen === 0) {
-        d = Math.abs(py - y1);
-      } else {
-        d = Math.abs(dy * px - dx * py + x2 * y1 - y2 * x1) / lineLen;
-      }
-      if (d > maxD) {
-        maxD = d;
-        bestIdx = i;
+  /** The stretch between two chosen points, with the point its straight line misses by most. */
+  const stretch = (from, to) => {
+    const span = dists[to] - dists[from];
+    const slope = span > 0 ? (eles[to] - eles[from]) / span : 0;
+    let error = 0;
+    let worst = -1;
+    for (let i = from + 1; i < to; i++) {
+      const miss = Math.abs(eles[i] - eles[from] - slope * (dists[i] - dists[from]));
+      if (miss > error) {
+        error = miss;
+        worst = i;
       }
     }
+    return { from, to, error, worst };
+  };
 
-    if (maxD > eps) {
-      selectedSet.add(bestIdx);
-      rdpSegment(startIdx, bestIdx, eps);
-      rdpSegment(bestIdx, endIdx, eps);
-    }
+  const kept = landmarksM.slice(0, Math.floor(maxPoints / 2)).map(d => nearestIndex(dists, d));
+  const landmarks = [...new Set([0, minIdx, maxIdx, pts.length - 1, ...kept])].sort((a, b) => a - b);
+  const stretches = landmarks.slice(1).map((to, i) => stretch(landmarks[i], to));
+  while (stretches.length + 1 < maxPoints) {
+    let k = 0;
+    for (let i = 1; i < stretches.length; i++) if (stretches[i].error > stretches[k].error) k = i;
+    const { from, to, error, worst } = stretches[k];
+    if (error <= epsilon) break;
+    stretches.splice(k, 1, stretch(from, worst), stretch(worst, to));
   }
-
-  for (let s = 0; s < sortedLandmarks.length - 1; s++) {
-    rdpSegment(sortedLandmarks[s], sortedLandmarks[s + 1], epsilon);
-  }
-
-  let finalIndices = Array.from(selectedSet).sort((a, b) => a - b);
-
-  if (finalIndices.length > maxPoints) {
-    const step = (finalIndices.length - 1) / (maxPoints - 1);
-    const pruned = new Set(sortedLandmarks);
-    for (let i = 0; i < maxPoints; i++) {
-      pruned.add(finalIndices[Math.round(i * step)]);
-    }
-    finalIndices = Array.from(pruned).sort((a, b) => a - b);
-  }
-
-  return finalIndices.map(i => {
-    const d = points[i].dist !== undefined ? points[i].dist : 0;
-    const e = points[i].ele !== undefined ? points[i].ele : (points[i].smoothEle || 0);
-    return [Math.round(d), Math.round(e * 10) / 10];
-  });
+  return [pick(0), ...stretches.map(st => pick(st.to))];
 }

@@ -1,5 +1,5 @@
 /**
- * Packed binary share protocol (version 4): serializes and deserializes app state to a Uint8Array.
+ * Packed binary share protocol (version 5): serializes and deserializes app state to a Uint8Array.
  *
  * Layout: version, title, profile curve, settings, hidden climbs, waypoints, fuel plan.
  *
@@ -8,9 +8,19 @@
 
 import { DEFAULT_SETTINGS, THEME_INDEX, THEME_NAMES, WPT_TYPE_INDEX, WPT_TYPE_NAMES, SHARE_PROTOCOL_VERSION, FUEL_TYPE_NAMES, FUEL_DEFAULT_KEYS } from './constants.js';
 import { simplifyProfileCurve } from './simplify.js';
+import { getInterpolatedEle } from '../signal/geo.js';
 
 /** Largest distance the format can express (3-byte total distance field). */
 const MAX_DISTANCE_M = 0xffffff;
+/** Most profile points a link carries, and how far (m) the profile may be off before it needs another. */
+const MAX_PROFILE_POINTS = 600;
+const PROFILE_TOLERANCE_M = 0.5;
+/** Resolution of the profile: distances in 10 m steps, elevations in half metres. */
+const DIST_STEP_M = 10;
+const ELE_STEP_M = 0.5;
+/** Spacing of the points rebuilt from a link, and most of them (longer routes get wider spacing). */
+const REBUILT_SPACING_M = 50;
+const MAX_REBUILT_POINTS = 15000;
 /** Most fuel items a link carries. */
 const MAX_LINK_FUEL_ITEMS = 200;
 const MAX_FUEL_NAME_BYTES = 50;
@@ -75,6 +85,17 @@ function readText(bytes, offsetObj, decoder) {
 function readByte(bytes, offsetObj) {
   if (offsetObj.offset >= bytes.length) throw new RangeError('truncated');
   return bytes[offsetObj.offset++];
+}
+
+/**
+ * Distances the profile must keep a point at so the receiver detects the same climbs: summits,
+ * feet, and the first 50 m of each climb (their gradient decides where it starts).
+ */
+function climbLandmarks(climbs) {
+  const list = Array.isArray(climbs) ? climbs : [];
+  const summits = list.map(c => c.summitKm * 1000);
+  const feet = list.map(c => c.startKm * 1000);
+  return [...summits, ...feet, ...feet.map(d => d + 50)];
 }
 
 /**
@@ -175,7 +196,7 @@ function readVarint(bytes, offsetObj) {
 }
 
 /**
- * Serializes active application state into a packed binary Uint8Array (Protocol v3).
+ * Serializes active application state into a packed binary Uint8Array (protocol v5).
  *
  * @param {Object} appState - Global application state
  * @returns {Uint8Array} Packed binary buffer
@@ -209,30 +230,26 @@ export function serializeBinaryState(appState) {
     }
   }
 
-  const simplified = simplifyProfileCurve(rawPoints, 65, 2.0);
+  const profile = rawPoints.map(p => ({ dist: p.dist || 0, smoothEle: (p.ele !== undefined ? p.ele : p.smoothEle) || 0 }));
+  const simplified = simplifyProfileCurve(profile, MAX_PROFILE_POINTS, PROFILE_TOLERANCE_M, climbLandmarks(appState.climbs));
   const totalD = simplified.length >= 2 ? Math.round(simplified[simplified.length - 1][0]) : 0;
-  const startE = simplified.length >= 1 ? Math.round(simplified[0][1]) : 0;
 
-  // Total Distance (3 bytes Uint24)
+  // Total distance (3 bytes Uint24): the finish to the metre
   buf.push((totalD >> 16) & 0xff, (totalD >> 8) & 0xff, totalD & 0xff);
 
-  // Start Elevation (2 bytes Int16)
-  const se16 = startE < 0 ? startE + 0x10000 : startE;
-  buf.push((se16 >> 8) & 0xff, se16 & 0xff);
-
-  // Point count (1 byte)
-  buf.push(simplified.length);
-
+  // Points as steps from the previous one. Positions are rounded before taking the
+  // difference, so rounding never adds up along the route, and the elevation is the one at
+  // the rounded distance, so it doesn't tilt short steep stretches either.
+  writeVarint(buf, simplified.length);
   let prevD = 0;
-  let prevE = startE;
-  for (let i = 1; i < simplified.length; i++) {
-    const [d, e] = simplified[i];
-    const deltaD = Math.round((d - prevD) / 10); // in decameters
-    const deltaE = Math.round((e - prevE) * 10); // in decimeters
-    writeVarint(buf, deltaD);
-    writeVarint(buf, deltaE);
-    prevD = d;
-    prevE = e;
+  let prevE = 0;
+  for (const [d] of simplified) {
+    const dStep = Math.round(d / DIST_STEP_M);
+    const eStep = Math.round(getInterpolatedEle(profile, d === totalD ? d : dStep * DIST_STEP_M) / ELE_STEP_M);
+    writeVarint(buf, dStep - prevD);
+    writeVarint(buf, eStep - prevE);
+    prevD = dStep;
+    prevE = eStep;
   }
 
   // 3. Settings Bitfields
@@ -258,7 +275,10 @@ export function serializeBinaryState(appState) {
 
   const blockSize = Math.round(s.blockSizeM !== undefined ? s.blockSizeM : 1000);
   buf.push((blockSize >> 8) & 0xff, blockSize & 0xff);
-  buf.push(Math.max(1, Math.min(21, Math.round(s.smoothingWindow || 7))));
+  const smoothing = Math.max(1, Math.min(21, Math.round(s.smoothingWindow || 7)));
+  buf.push(smoothing);
+  // How strongly the profile above is smoothed already, so the receiver doesn't smooth it twice
+  buf.push(Math.max(smoothing, Math.min(21, Math.round(appState.bakedSmoothing || 0))));
 
   // 4. Hidden Climb Badges (climb ids as varints)
   const hc = (Array.isArray(s.hiddenClimbIds) ? s.hiddenClimbIds : [])
@@ -281,8 +301,7 @@ export function serializeBinaryState(appState) {
   buf.push(Math.min(255, wpts.length));
   for (let i = 0; i < wpts.length && i < 255; i++) {
     const w = wpts[i];
-    const dm = Math.min(65535, Math.round((w.distM || 0) / 10));
-    buf.push((dm >> 8) & 0xff, dm & 0xff);
+    writeVarint(buf, Math.round((w.distM || 0) / DIST_STEP_M));
 
     const typeIdx = WPT_TYPE_INDEX[w.type] !== undefined ? WPT_TYPE_INDEX[w.type] : 0;
     const enBit = w.enabled !== false ? 1 : 0;
@@ -298,7 +317,7 @@ export function serializeBinaryState(appState) {
 }
 
 /**
- * Deserializes a packed binary Uint8Array buffer back into application state (protocol v4).
+ * Deserializes a packed binary Uint8Array buffer back into application state (protocol v5).
  *
  * @param {Uint8Array} bytes - Packed binary buffer
  * @returns {Object|null} Normalized application state object
@@ -322,30 +341,26 @@ export function deserializeBinaryState(bytes) {
     const totalD = (bytes[offsetObj.offset] << 16) | (bytes[offsetObj.offset + 1] << 8) | bytes[offsetObj.offset + 2];
     offsetObj.offset += 3;
 
-    let startE = (bytes[offsetObj.offset] << 8) | bytes[offsetObj.offset + 1];
-    if (startE >= 0x8000) startE -= 0x10000;
-    offsetObj.offset += 2;
-
-    const nPts = bytes[offsetObj.offset++];
-    const simplified = [[0, startE]];
-    let prevD = 0;
-    let prevE = startE;
-
-    for (let i = 1; i < nPts; i++) {
+    const nPts = readVarint(bytes, offsetObj);
+    if (nPts < 2 || nPts > MAX_PROFILE_POINTS) return null;
+    const simplified = [];
+    let dStep = 0;
+    let eStep = 0;
+    for (let i = 0; i < nPts; i++) {
       if (offsetObj.offset >= bytes.length) return null;
       const deltaD = readVarint(bytes, offsetObj);
-      const deltaE = readVarint(bytes, offsetObj);
       // Distances only grow and cannot exceed what the 3-byte total field can express;
       // otherwise a crafted link makes the dense reconstruction below build millions of points
       if (deltaD < 0) return null;
-      prevD += deltaD * 10;
-      if (prevD > MAX_DISTANCE_M) return null;
-      prevE += deltaE / 10.0;
-      simplified.push([prevD, prevE]);
+      dStep += deltaD;
+      if (dStep * DIST_STEP_M > MAX_DISTANCE_M) return null;
+      eStep += readVarint(bytes, offsetObj);
+      simplified.push([Math.min(totalD, dStep * DIST_STEP_M), eStep * ELE_STEP_M]);
     }
+    simplified[nPts - 1][0] = totalD;
 
     // 3. Settings
-    if (offsetObj.offset + 6 > bytes.length) return null;
+    if (offsetObj.offset + 8 > bytes.length) return null;
     const bTheme = bytes[offsetObj.offset++];
     const units = (bTheme & 0x80) ? 'imperial' : 'metric';
     const theme = THEME_NAMES[bTheme & 0x7f] || 'white';
@@ -365,6 +380,7 @@ export function deserializeBinaryState(bytes) {
     const blockSizeM = (bytes[offsetObj.offset] << 8) | bytes[offsetObj.offset + 1];
     offsetObj.offset += 2;
     const smoothingWindow = bytes[offsetObj.offset++];
+    const bakedSmoothing = bytes[offsetObj.offset++];
 
     // 4. Hidden Climbs
     if (offsetObj.offset >= bytes.length) return null;
@@ -390,10 +406,8 @@ export function deserializeBinaryState(bytes) {
     const nWpts = bytes[offsetObj.offset++];
     const waypoints = [];
     for (let i = 0; i < nWpts; i++) {
-      if (offsetObj.offset + 4 > bytes.length) return null;
-      const dm = (bytes[offsetObj.offset] << 8) | bytes[offsetObj.offset + 1];
-      offsetObj.offset += 2;
-
+      const distM = readVarint(bytes, offsetObj) * DIST_STEP_M;
+      if (offsetObj.offset + 2 > bytes.length) return null;
       const bType = bytes[offsetObj.offset++];
       const enabled = Boolean(bType & 0x80);
       const typeIdx = bType & 0x7f;
@@ -406,7 +420,7 @@ export function deserializeBinaryState(bytes) {
 
       waypoints.push({
         id: `wpt-sh-${i + 1}`,
-        distM: dm * 10,
+        distM,
         type,
         label,
         enabled
@@ -416,26 +430,17 @@ export function deserializeBinaryState(bytes) {
     // 6. Fuel plan
     const fueling = readFueling(bytes, offsetObj, titleDecoder);
 
-    // 7. Dense Coordinate Signal Reconstruction for Smooth Telemetry
+    // 7. Evenly spaced points between the profile points, which all stay in
     const denseCoords = [];
-    const maxD = simplified[simplified.length - 1][0] || totalD || 1000;
-    const stepM = Math.max(50, Math.min(200, maxD / 600));
-    let curIdx = 0;
-
-    for (let d = 0; d <= maxD; d += stepM) {
-      while (curIdx < simplified.length - 1 && simplified[curIdx + 1][0] < d) {
-        curIdx++;
-      }
-      const [d0, e0] = simplified[curIdx];
-      const [d1, e1] = simplified[Math.min(simplified.length - 1, curIdx + 1)];
-      const ratio = d1 > d0 ? (d - d0) / (d1 - d0) : 0;
-      const ele = e0 + ratio * (e1 - e0);
-      denseCoords.push({
-        dist: d,
-        lat: d / 111319.5,
-        lon: 0,
-        ele
-      });
+    const addPoint = (dist, ele) => denseCoords.push({ dist, lat: dist / 111319.5, lon: 0, ele });
+    const spacingM = Math.max(REBUILT_SPACING_M, totalD / MAX_REBUILT_POINTS);
+    addPoint(...simplified[0]);
+    for (let i = 1; i < simplified.length; i++) {
+      const [d0, e0] = simplified[i - 1];
+      const [d1, e1] = simplified[i];
+      const parts = Math.max(1, Math.ceil((d1 - d0) / spacingM));
+      for (let j = 1; j < parts; j++) addPoint(d0 + (d1 - d0) * j / parts, e0 + (e1 - e0) * j / parts);
+      addPoint(d1, e1);
     }
 
     const settings = {
@@ -463,6 +468,7 @@ export function deserializeBinaryState(bytes) {
     return {
       title,
       coords: denseCoords,
+      bakedSmoothing,
       settings,
       waypoints,
       fueling

@@ -93,6 +93,7 @@ function sanitizeFuelItemPatch(partial) {
 export function createStore(initialSettings = {}) {
   let state = {
     rawCoords: [],
+    bakedSmoothing: 0, // smoothing setting already applied to rawCoords (routes from share links)
     rawWaypoints: [],
     points: [],
     stats: null,
@@ -182,9 +183,13 @@ export function createStore(initialSettings = {}) {
       JSON.stringify(a.manualClimbs || []) !== JSON.stringify(b.manualClimbs || []);
   }
 
-  /** Climb detection options from the current settings. */
-  function climbOptions() {
-    return { minGainM: state.settings.climbMinGainM, manualClimbs: state.settings.manualClimbs };
+  /** Signal processing options: climb detection settings and how smooth the route came in. */
+  function signalOptions() {
+    return {
+      minGainM: state.settings.climbMinGainM,
+      manualClimbs: state.settings.manualClimbs,
+      bakedSmoothing: state.bakedSmoothing
+    };
   }
 
   /** Climb ids the settings refer to (hidden badges, dragged badge positions). */
@@ -322,7 +327,7 @@ export function createStore(initialSettings = {}) {
       state.rawCoords,
       state.settings.smoothingWindow,
       state.settings.blockSizeM,
-      climbOptions()
+      signalOptions()
     );
 
     state.points = points;
@@ -435,6 +440,7 @@ export function createStore(initialSettings = {}) {
         normalized = normalizeCoordinates(downsampleCoords(normalized, MAX_TRACK_POINTS));
       }
       state.rawCoords = normalized;
+      state.bakedSmoothing = 0;
       state.rawWaypoints = (rawWaypoints || []).slice(0, MAX_IMPORTED_WAYPOINTS).map(w => ({
         ...w,
         name: clampText(w.name, MAX_LABEL_CHARS),
@@ -639,6 +645,7 @@ export function createStore(initialSettings = {}) {
       if (!hasRouteLength(normalized) || routeLengthM(normalized) > MAX_ROUTE_KM * 1000) return false;
 
       state.rawCoords = normalized;
+      state.bakedSmoothing = payload.bakedSmoothing;
       state.rawWaypoints = [];
       state.waypoints = payload.waypoints || [];
 
